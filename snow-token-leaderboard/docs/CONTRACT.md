@@ -11,7 +11,7 @@
 ## 0.1 v1.1 变更
 
 - 交付物只有客户端脚本 `plugin/snow-token-leaderboard.user.js`；不再有 `plugin.json`、面板入口、`style.css`、`locales`。
-- 胶囊挂载到 `document.body`，`position:fixed; left:50%; transform:translateX(-50%); top:9px`，不依赖 `topbar.actions`；宽度小于 720px 时文案退化为 `#N`。
+- 胶囊挂载到 `document.body`，`position:fixed; left:50%; transform:translateX(-50%); top:9px`，不依赖 `topbar.actions`；宽度小于 720px 时文案退化为 `第 N 名`。
 - `DEFAULT_SERVER_URL = https://snow-token-leaderboard.fly.dev`；旧值 `http://localhost:8080` 在启动时自动迁移。
 - 首次启动自动生成身份并落盘，不要求用户先打开设置保存。
 - 服务端部署于 Fly.io，`server/fly.toml` 为部署配置，`PUBLIC_URL` 固定为线上域名。
@@ -37,6 +37,14 @@
 - 首次启动不自动建号：用户选择「新建账号」或粘贴账号密钥「绑定已有账号」，绑定后 clientId 只读。
 - 新增 POST /api/v1/usage/retire：凭 secret + deviceId 删除本设备数据；同账号其他设备不受影响。
 - 移除「生成新身份」；设备切换账号前先 retire 旧设备数据。
+
+## 0.5 v1.5 变更
+
+- 胶囊文案改为中文名次：`第 5 名 · 距上名 12.4M`、`第 1 名 · 领先 8.2M`、仅一人时 `第 1 名`；宽度小于 720px 时退化为 `第 N 名`。
+- 历史缓存绑定 `clientId` 与 `deviceId`；加载时与当前配置不一致直接丢弃并重建，新建/绑定账号时同步清除历史缓存。
+- 增量同步读取 records 失败时直接用历史缓存记录上报，不落 daily 回退、不清缓存；仅在无缓存且 records 为空或不可用时才回退 daily 汇总，回退成功后清除历史缓存。
+- 读取成功仍按 `(date, modelName)` 聚合增量记录并与缓存合并，聚合口径不变。
+
 ## 0. 仓库布局与文件所有权
 
 ```
@@ -414,9 +422,10 @@ SQLite：WAL、`busy_timeout=5000`、`foreign_keys=ON`、`synchronous=NORMAL`。
 - 挂载点：`[data-snow-slot="topbar.actions"]`；用 MutationObserver 在 React 重建后重挂；多次运行只保留一个根节点（`id="snow-token-leaderboard-root"`）。
 - Pill 文案（不含 emoji，图标用内联 SVG）：
   - 未配置：`排行榜未配置`
-  - 正常：`#5 · 距上名 12.4M`
-  - 第一名且多人：`#1 · 领先 8.2M`
-  - 第一名且仅 1 人：`#1`
+  - 正常：`第 5 名 · 距上名 12.4M`
+  - 第一名且多人：`第 1 名 · 领先 8.2M`
+  - 第一名且仅 1 人：`第 1 名`
+  - 窄窗口（宽度小于 720px）：`第 N 名`
   - 同步失败：保留旧文案，pill 加 `is-stale` 类；无缓存时 `同步失败`
 - Tooltip（hover/focus，fixed 定位，不被 top-bar 裁剪）：昵称、区间中文名、我的 Tokens（精确值）、上一名昵称与 Tokens、差值、上次同步时间、服务端地址、同步状态/错误。
 - 点击弹出浮层菜单：
@@ -426,12 +435,14 @@ SQLite：WAL、`busy_timeout=5000`、`foreign_keys=ON`、`synchronous=NORMAL`。
 - 键盘可达：pill 为 `button`，Escape 关闭浮层；tooltip 用 `aria-describedby` 或 `title` 兜底。
 - 同步逻辑：
   1. 读 config；无效则 `未配置`，不请求。
-  2. `snow.metadata.get(["usage"], { params: { limit: 500, offset } })` 分页读全量 records，上限 200000 条，页间 30ms 间隔，失败重试 2 次（退避 1s/3s）。
-  3. 按 `(date)` 聚合（口径见第 2 节）。
-  4. `POST {serverUrl}/api/v1/usage/report`，一次最多 800 条，串行分批；取最后一批响应作为排名。
-  5. 写 rank 缓存 + 派发 `rank-changed`；失败写 `lastError` 并保留旧排名。
-  6. 自动同步：启动后 15s 首次；间隔 `intervalMinutes`；`document.hidden` 时跳过；配置变化立即重排定时器。
-  7. 手动同步由事件 / 菜单触发，`silent` 时不动 pill 的 loading 态。
+  2. `snow.metadata.get(["usage"], { params: { limit: 2000, offset } })` 分页读 records，上限 500000 条，页间 5ms 间隔，失败重试 2 次（退避 1s/3s）；有历史缓存时以缓存 `latestDate` 为界增量读取。
+  3. 读取成功：按 `(date, modelName)` 聚合（口径见第 2 节），与缓存中早于 `latestDate` 的行合并，写回带 `clientId`、`deviceId` 的缓存后上报。
+  4. 读取失败：有缓存时直接用缓存记录上报，不清缓存、不落 daily 回退。
+  5. 无缓存且 records 为空或不可用时，才回退宿主的 daily/models 汇总生成记录；回退成功清除历史缓存。
+  6. `POST {serverUrl}/api/v1/usage/report`，一次最多 800 条，串行分批；取最后一批响应作为排名。
+  7. 写 rank 缓存 + 派发 `rank-changed`；失败写 `lastError` 并保留旧排名。
+  8. 自动同步：启动后 15s 首次；间隔 `intervalMinutes`；`document.hidden` 时跳过；配置变化立即重排定时器。
+  9. 手动同步由事件 / 菜单触发，`silent` 时不动 pill 的 loading 态。
 - 隐私：只发 date 与数值；不得读取或发送 profileName、baseURL、apiKey、conversationId、directoryId、对话内容。聚合完成后丢弃原始记录。
 - 性能：全量分页在 `requestIdleCallback` 或 `setTimeout(0)` 后启动；单页处理用循环，不生成大中间字符串。
 - 常量集中在 `src/core.ts`：`STORAGE_KEYS`、`EVENTS`、`DEFAULT_CONFIG`、`RANGES`、格式化、聚合、范围窗口、配置校验。面板与脚本必须复用，不得复制第二份。
@@ -441,7 +452,7 @@ SQLite：WAL、`busy_timeout=5000`、`foreign_keys=ON`、`synchronous=NORMAL`。
 - `formatTokens(n)`：`>=1e9` → 两位小数 `B`；`>=1e6` → 一位小数 `M`；`>=1e3` → 整数 `k`；否则整数。示例：`1.24B`、`12.4M`、`789k`、`42`。去尾零：`12.0M` → `12M`。
 - 精确值用 `toLocaleString("zh-CN")`。
 - 数值差值取绝对值；`gapTokens` / `leadTokens` 已由服务端算好。
-- 排名文案：`#` + rank，无空格。
+- 排名文案：`第 N 名`（数字与「名」之间一个空格）。
 
 ## 10. 构建与验证命令
 

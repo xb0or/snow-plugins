@@ -10,6 +10,21 @@ export interface LeaderboardConfig {
   range: RangeValue;
   autoSync: boolean;
   intervalMinutes: number;
+  lockPosition?: boolean;
+  enableEffects?: boolean;
+}
+
+export interface PillPosition {
+  x: number;
+  y: number;
+}
+
+export interface HistoryCache {
+  clientId: string;
+  deviceId: string;
+  latestDate: string;
+  totalCount: number;
+  records: AggregatedRecord[];
 }
 
 export interface RankUser {

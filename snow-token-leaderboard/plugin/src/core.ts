@@ -1,6 +1,8 @@
 import type {
   AggregatedRecord,
+  HistoryCache,
   LeaderboardConfig,
+  PillPosition,
   RangeOption,
   RangeValue,
   RankCache,
@@ -16,6 +18,8 @@ import type {
 export const STORAGE_KEYS = {
   config: "snow.tokenLeaderboard.config.v1",
   rank: "snow.tokenLeaderboard.rank.v1",
+  position: "snow.tokenLeaderboard.position.v1",
+  historyCache: "snow.tokenLeaderboard.historyCache.v1",
 } as const;
 
 export const EVENTS = {
@@ -52,6 +56,8 @@ export const DEFAULT_CONFIG: LeaderboardConfig = {
   range: DEFAULT_RANGE,
   autoSync: true,
   intervalMinutes: DEFAULT_INTERVAL_MINUTES,
+  lockPosition: false,
+  enableEffects: true,
 };
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
@@ -171,12 +177,12 @@ export function pillText(rank: RankCache | null, configured = true): string {
   if (!rank || rank.rank < 1) return "同步失败";
   if (rank.rank === 1) {
     if (rank.totalUsers > 1) {
-      return "#1 · 领先 " + formatGap(rank.nextUser ? rank.nextUser.leadTokens ?? 0 : 0);
+      return "第 1 名 · 领先 " + formatGap(rank.nextUser ? rank.nextUser.leadTokens ?? 0 : 0);
     }
-    return "#1";
+    return "第 1 名";
   }
   const gap = rank.prevUser ? rank.prevUser.gapTokens ?? 0 : 0;
-  return "#" + rank.rank + " · 距上名 " + formatGap(gap);
+  return "第 " + rank.rank + " 名 · 距上名 " + formatGap(gap);
 }
 
 export function isRangeValue(value: unknown): value is RangeValue {
@@ -277,6 +283,8 @@ export function validateConfig(input: unknown): ValidationResult {
   const autoSync = typeof source.autoSync === "boolean" ? source.autoSync : true;
   const deviceId = typeof source.deviceId === "string" ? source.deviceId.trim() : "";
   const accountBound = source.accountBound === true;
+  const lockPosition = source.lockPosition === true;
+  const enableEffects = source.enableEffects !== false;
   const config: LeaderboardConfig = {
     clientId,
     clientSecret,
@@ -287,6 +295,8 @@ export function validateConfig(input: unknown): ValidationResult {
     range,
     autoSync,
     intervalMinutes,
+    lockPosition,
+    enableEffects,
   };
   return { ok: Object.keys(errors).length === 0, config, errors };
 }
@@ -315,6 +325,128 @@ export function saveConfig(config: LeaderboardConfig): LeaderboardConfig {
   const normalized = mergeWithDefaults({ ...DEFAULT_CONFIG, ...config });
   writeStorage(STORAGE_KEYS.config, JSON.stringify(normalized));
   return normalized;
+}
+
+export function clampPosition(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  viewportW: number,
+  viewportH: number,
+  margin = 6,
+): PillPosition {
+  const maxX = Math.max(margin, viewportW - width - margin);
+  const maxY = Math.max(margin, viewportH - height - margin);
+  const clampedX = Math.min(Math.max(margin, Number.isFinite(x) ? x : margin), maxX);
+  const clampedY = Math.min(Math.max(margin, Number.isFinite(y) ? y : margin), maxY);
+  return { x: Math.round(clampedX), y: Math.round(clampedY) };
+}
+
+export function loadPosition(): PillPosition | null {
+  const raw = readStorage(STORAGE_KEYS.position);
+  if (!raw) return null;
+  const parsed = safeJsonParse<unknown>(raw, null);
+  if (!isRecord(parsed)) return null;
+  if (!isFiniteNumber(parsed.x) || !isFiniteNumber(parsed.y)) return null;
+  return { x: Math.round(parsed.x), y: Math.round(parsed.y) };
+}
+
+export function savePosition(pos: PillPosition): PillPosition {
+  const normalized = {
+    x: Math.round(isFiniteNumber(pos.x) ? pos.x : 0),
+    y: Math.round(isFiniteNumber(pos.y) ? pos.y : 0),
+  };
+  writeStorage(STORAGE_KEYS.position, JSON.stringify(normalized));
+  return normalized;
+}
+
+export function clearPosition(): void {
+  removeStorage(STORAGE_KEYS.position);
+}
+
+export function loadHistoryCache(
+  identity?: Pick<LeaderboardConfig, "clientId" | "deviceId"> | null,
+): HistoryCache | null {
+  const raw = readStorage(STORAGE_KEYS.historyCache);
+  if (!raw) return null;
+  const parsed = safeJsonParse<unknown>(raw, null);
+  if (!isRecord(parsed)) return null;
+  const latestDate = typeof parsed.latestDate === "string" ? parsed.latestDate : "";
+  if (!DATE_PATTERN.test(latestDate) || !Array.isArray(parsed.records)) return null;
+  const clientId = typeof parsed.clientId === "string" ? parsed.clientId : "";
+  const deviceId = typeof parsed.deviceId === "string" ? parsed.deviceId : "";
+  const currentClientId = typeof identity?.clientId === "string" ? identity.clientId : "";
+  const currentDeviceId = typeof identity?.deviceId === "string" ? identity.deviceId : "";
+  if (
+    !clientId ||
+    !deviceId ||
+    clientId !== currentClientId ||
+    deviceId !== currentDeviceId
+  ) {
+    removeStorage(STORAGE_KEYS.historyCache);
+    return null;
+  }
+  const records: AggregatedRecord[] = [];
+  for (const item of parsed.records) {
+    if (!isRecord(item)) continue;
+    const date = typeof item.date === "string" ? item.date : "";
+    const modelName = typeof item.modelName === "string" ? item.modelName : "";
+    if (!DATE_PATTERN.test(date) || !modelName) continue;
+    records.push({
+      date,
+      modelName,
+      totalTokens: toInt(item.totalTokens),
+      inputTokens: toInt(item.inputTokens),
+      outputTokens: toInt(item.outputTokens),
+      cacheReadTokens: toInt(item.cacheReadTokens),
+      cacheWriteTokens: toInt(item.cacheWriteTokens),
+      requests: toInt(item.requests),
+      errors: toInt(item.errors),
+    });
+  }
+  return {
+    clientId,
+    deviceId,
+    latestDate,
+    totalCount: toInt(parsed.totalCount),
+    records,
+  };
+}
+
+export function saveHistoryCache(cache: HistoryCache): void {
+  writeStorage(STORAGE_KEYS.historyCache, JSON.stringify(cache));
+}
+
+export function clearHistoryCache(): void {
+  removeStorage(STORAGE_KEYS.historyCache);
+}
+
+export type UsageSourceKind = "incremental" | "cache" | "full" | "daily";
+
+export function resolveUsageSource(input: {
+  hasCache: boolean;
+  readSucceeded: boolean;
+  recordCount: number;
+}): UsageSourceKind {
+  if (input.hasCache) return input.readSucceeded ? "incremental" : "cache";
+  if (input.readSucceeded && input.recordCount > 0) return "full";
+  return "daily";
+}
+
+export function mergeAggregatedHistory(
+  cached: readonly AggregatedRecord[],
+  fresh: readonly AggregatedRecord[],
+  cutoffDate: string,
+): AggregatedRecord[] {
+  const merged: AggregatedRecord[] = [];
+  for (const row of cached) {
+    if (row.date < cutoffDate) merged.push(row);
+  }
+  for (const row of fresh) {
+    if (row.date >= cutoffDate) merged.push(row);
+  }
+  return merged.sort(compareAggregated);
 }
 
 export function normalizeRankUser(value: unknown): RankUser | null {

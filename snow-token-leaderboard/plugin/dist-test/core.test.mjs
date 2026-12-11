@@ -5,7 +5,9 @@ import assert from "node:assert/strict";
 // src/core.ts
 var STORAGE_KEYS = {
   config: "snow.tokenLeaderboard.config.v1",
-  rank: "snow.tokenLeaderboard.rank.v1"
+  rank: "snow.tokenLeaderboard.rank.v1",
+  position: "snow.tokenLeaderboard.position.v1",
+  historyCache: "snow.tokenLeaderboard.historyCache.v1"
 };
 var DEFAULT_SERVER_URL = "https://snow-token-leaderboard.fly.dev";
 var DEFAULT_RANGE = "7d";
@@ -27,7 +29,9 @@ var DEFAULT_CONFIG = {
   serverUrl: DEFAULT_SERVER_URL,
   range: DEFAULT_RANGE,
   autoSync: true,
-  intervalMinutes: DEFAULT_INTERVAL_MINUTES
+  intervalMinutes: DEFAULT_INTERVAL_MINUTES,
+  lockPosition: false,
+  enableEffects: true
 };
 var DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 var memoryStorage = /* @__PURE__ */ new Map();
@@ -126,12 +130,12 @@ function pillText(rank, configured = true) {
   if (!rank || rank.rank < 1) return "\u540C\u6B65\u5931\u8D25";
   if (rank.rank === 1) {
     if (rank.totalUsers > 1) {
-      return "#1 \xB7 \u9886\u5148 " + formatGap(rank.nextUser ? rank.nextUser.leadTokens ?? 0 : 0);
+      return "\u7B2C 1 \u540D \xB7 \u9886\u5148 " + formatGap(rank.nextUser ? rank.nextUser.leadTokens ?? 0 : 0);
     }
-    return "#1";
+    return "\u7B2C 1 \u540D";
   }
   const gap = rank.prevUser ? rank.prevUser.gapTokens ?? 0 : 0;
-  return "#" + rank.rank + " \xB7 \u8DDD\u4E0A\u540D " + formatGap(gap);
+  return "\u7B2C " + rank.rank + " \u540D \xB7 \u8DDD\u4E0A\u540D " + formatGap(gap);
 }
 function isRangeValue(value) {
   if (typeof value !== "string") return false;
@@ -208,6 +212,8 @@ function validateConfig(input) {
   const autoSync = typeof source.autoSync === "boolean" ? source.autoSync : true;
   const deviceId = typeof source.deviceId === "string" ? source.deviceId.trim() : "";
   const accountBound = source.accountBound === true;
+  const lockPosition = source.lockPosition === true;
+  const enableEffects = source.enableEffects !== false;
   const config = {
     clientId,
     clientSecret,
@@ -217,7 +223,9 @@ function validateConfig(input) {
     serverUrl,
     range,
     autoSync,
-    intervalMinutes
+    intervalMinutes,
+    lockPosition,
+    enableEffects
   };
   return { ok: Object.keys(errors).length === 0, config, errors };
 }
@@ -242,6 +250,94 @@ function saveConfig(config) {
   const normalized = mergeWithDefaults({ ...DEFAULT_CONFIG, ...config });
   writeStorage(STORAGE_KEYS.config, JSON.stringify(normalized));
   return normalized;
+}
+function clampPosition(x, y, width, height, viewportW, viewportH, margin = 6) {
+  const maxX = Math.max(margin, viewportW - width - margin);
+  const maxY = Math.max(margin, viewportH - height - margin);
+  const clampedX = Math.min(Math.max(margin, Number.isFinite(x) ? x : margin), maxX);
+  const clampedY = Math.min(Math.max(margin, Number.isFinite(y) ? y : margin), maxY);
+  return { x: Math.round(clampedX), y: Math.round(clampedY) };
+}
+function loadPosition() {
+  const raw = readStorage(STORAGE_KEYS.position);
+  if (!raw) return null;
+  const parsed = safeJsonParse(raw, null);
+  if (!isRecord(parsed)) return null;
+  if (!isFiniteNumber(parsed.x) || !isFiniteNumber(parsed.y)) return null;
+  return { x: Math.round(parsed.x), y: Math.round(parsed.y) };
+}
+function savePosition(pos) {
+  const normalized = {
+    x: Math.round(isFiniteNumber(pos.x) ? pos.x : 0),
+    y: Math.round(isFiniteNumber(pos.y) ? pos.y : 0)
+  };
+  writeStorage(STORAGE_KEYS.position, JSON.stringify(normalized));
+  return normalized;
+}
+function clearPosition() {
+  removeStorage(STORAGE_KEYS.position);
+}
+function loadHistoryCache(identity) {
+  const raw = readStorage(STORAGE_KEYS.historyCache);
+  if (!raw) return null;
+  const parsed = safeJsonParse(raw, null);
+  if (!isRecord(parsed)) return null;
+  const latestDate = typeof parsed.latestDate === "string" ? parsed.latestDate : "";
+  if (!DATE_PATTERN.test(latestDate) || !Array.isArray(parsed.records)) return null;
+  const clientId = typeof parsed.clientId === "string" ? parsed.clientId : "";
+  const deviceId = typeof parsed.deviceId === "string" ? parsed.deviceId : "";
+  const currentClientId = typeof identity?.clientId === "string" ? identity.clientId : "";
+  const currentDeviceId = typeof identity?.deviceId === "string" ? identity.deviceId : "";
+  if (!clientId || !deviceId || clientId !== currentClientId || deviceId !== currentDeviceId) {
+    removeStorage(STORAGE_KEYS.historyCache);
+    return null;
+  }
+  const records = [];
+  for (const item of parsed.records) {
+    if (!isRecord(item)) continue;
+    const date = typeof item.date === "string" ? item.date : "";
+    const modelName = typeof item.modelName === "string" ? item.modelName : "";
+    if (!DATE_PATTERN.test(date) || !modelName) continue;
+    records.push({
+      date,
+      modelName,
+      totalTokens: toInt(item.totalTokens),
+      inputTokens: toInt(item.inputTokens),
+      outputTokens: toInt(item.outputTokens),
+      cacheReadTokens: toInt(item.cacheReadTokens),
+      cacheWriteTokens: toInt(item.cacheWriteTokens),
+      requests: toInt(item.requests),
+      errors: toInt(item.errors)
+    });
+  }
+  return {
+    clientId,
+    deviceId,
+    latestDate,
+    totalCount: toInt(parsed.totalCount),
+    records
+  };
+}
+function saveHistoryCache(cache) {
+  writeStorage(STORAGE_KEYS.historyCache, JSON.stringify(cache));
+}
+function clearHistoryCache() {
+  removeStorage(STORAGE_KEYS.historyCache);
+}
+function resolveUsageSource(input) {
+  if (input.hasCache) return input.readSucceeded ? "incremental" : "cache";
+  if (input.readSucceeded && input.recordCount > 0) return "full";
+  return "daily";
+}
+function mergeAggregatedHistory(cached, fresh, cutoffDate) {
+  const merged = [];
+  for (const row of cached) {
+    if (row.date < cutoffDate) merged.push(row);
+  }
+  for (const row of fresh) {
+    if (row.date >= cutoffDate) merged.push(row);
+  }
+  return merged.sort(compareAggregated);
 }
 function normalizeRankUser(value) {
   if (!isRecord(value)) return null;
@@ -709,9 +805,9 @@ test("pillText \u8986\u76D6\u672A\u914D\u7F6E\u3001\u65E0\u7F13\u5B58\u3001\u7B2
     nextUser: { displayName: "\u7528\u6237B", tokens: 1e6, leadTokens: 82e5 },
     updatedAt: "2026-12-09T18:30:00+08:00"
   });
-  assert.equal(pillText(first, true), "#1 \xB7 \u9886\u5148 8.2M");
+  assert.equal(pillText(first, true), "\u7B2C 1 \u540D \xB7 \u9886\u5148 8.2M");
   const solo = normalizeRank({ rank: 1, totalUsers: 1, myTokens: 100, range: "today" });
-  assert.equal(pillText(solo, true), "#1");
+  assert.equal(pillText(solo, true), "\u7B2C 1 \u540D");
   const fifth = normalizeRank({
     rank: 5,
     totalUsers: 42,
@@ -719,7 +815,7 @@ test("pillText \u8986\u76D6\u672A\u914D\u7F6E\u3001\u65E0\u7F13\u5B58\u3001\u7B2
     range: "7d",
     prevUser: { displayName: "\u5927\u4F6CA", tokens: 24724e5, gapTokens: 124e5 }
   });
-  assert.equal(pillText(fifth, true), "#5 \xB7 \u8DDD\u4E0A\u540D 12.4M");
+  assert.equal(pillText(fifth, true), "\u7B2C 5 \u540D \xB7 \u8DDD\u4E0A\u540D 12.4M");
 });
 test("resolveRangeDays \u6309\u8303\u56F4\u7A97\u53E3\u8BA1\u7B97\u81EA\u7136\u65E5\u6570", () => {
   assert.equal(resolveRangeDays("today"), 1);
@@ -1077,4 +1173,176 @@ test("buildRecordsFromBreakdown \u7A7A\u8F93\u5165\u4E0E\u65E0\u6A21\u578B\u56DE
   assert.equal(rows.length, 1);
   assert.equal(rows[0].modelName, "unknown");
   assert.equal(rows[0].totalTokens, 15);
+});
+test("clampPosition \u4E0E\u4F4D\u7F6E\u5B58\u50A8\u6301\u4E45\u5316\u53CA\u6E05\u7406", () => {
+  clearPosition();
+  assert.equal(loadPosition(), null);
+  const clamped = clampPosition(-20, 900, 180, 26, 800, 600);
+  assert.deepEqual(clamped, { x: 6, y: 568 });
+  savePosition({ x: 120.4, y: 42.6 });
+  assert.deepEqual(loadPosition(), { x: 120, y: 43 });
+  clearPosition();
+  assert.equal(loadPosition(), null);
+  const saved = saveConfig({
+    ...DEFAULT_CONFIG,
+    displayName: "\u6D4B\u8BD5\u7528\u6237",
+    lockPosition: true,
+    enableEffects: false
+  });
+  assert.equal(saved.lockPosition, true);
+  assert.equal(saved.enableEffects, false);
+  assert.equal(loadConfig().lockPosition, true);
+  assert.equal(loadConfig().enableEffects, false);
+});
+test("mergeAggregatedHistory \u4E0E\u589E\u91CF\u5386\u53F2\u7F13\u5B58\u8BFB\u5199", () => {
+  clearHistoryCache();
+  assert.equal(loadHistoryCache({ clientId: "client-a", deviceId: "device-a" }), null);
+  const cached = [
+    {
+      date: "2026-12-09",
+      modelName: "deepseek-v4",
+      totalTokens: 1e3,
+      inputTokens: 400,
+      outputTokens: 100,
+      cacheReadTokens: 450,
+      cacheWriteTokens: 50,
+      requests: 4,
+      errors: 0
+    },
+    {
+      date: "2026-12-10",
+      modelName: "claude-sonnet",
+      totalTokens: 500,
+      inputTokens: 200,
+      outputTokens: 50,
+      cacheReadTokens: 250,
+      cacheWriteTokens: 0,
+      requests: 2,
+      errors: 0
+    }
+  ];
+  saveHistoryCache({
+    clientId: "client-a",
+    deviceId: "device-a",
+    latestDate: "2026-12-10",
+    totalCount: 6,
+    records: cached
+  });
+  const loaded = loadHistoryCache({ clientId: "client-a", deviceId: "device-a" });
+  assert.ok(loaded);
+  assert.equal(loaded.clientId, "client-a");
+  assert.equal(loaded.deviceId, "device-a");
+  assert.equal(loaded.latestDate, "2026-12-10");
+  assert.equal(loaded.records.length, 2);
+  const fresh = [
+    {
+      date: "2026-12-10",
+      modelName: "claude-sonnet",
+      totalTokens: 900,
+      inputTokens: 350,
+      outputTokens: 100,
+      cacheReadTokens: 450,
+      cacheWriteTokens: 0,
+      requests: 5,
+      errors: 0
+    },
+    {
+      date: "2026-12-11",
+      modelName: "gpt-5",
+      totalTokens: 300,
+      inputTokens: 150,
+      outputTokens: 50,
+      cacheReadTokens: 100,
+      cacheWriteTokens: 0,
+      requests: 1,
+      errors: 0
+    }
+  ];
+  const merged = mergeAggregatedHistory(loaded.records, fresh, "2026-12-10");
+  assert.equal(merged.length, 3);
+  assert.equal(merged[0].date, "2026-12-09");
+  assert.equal(merged[1].totalTokens, 900);
+  assert.equal(merged[2].date, "2026-12-11");
+  clearHistoryCache();
+  assert.equal(loadHistoryCache({ clientId: "client-a", deviceId: "device-a" }), null);
+});
+test("loadHistoryCache \u4E22\u5F03\u8D26\u53F7\u6216\u8BBE\u5907\u4E0D\u4E00\u81F4\u7684\u7F13\u5B58", () => {
+  clearHistoryCache();
+  const rows = [
+    {
+      date: "2026-12-10",
+      modelName: "deepseek-v4",
+      totalTokens: 900,
+      inputTokens: 350,
+      outputTokens: 100,
+      cacheReadTokens: 450,
+      cacheWriteTokens: 0,
+      requests: 5,
+      errors: 0
+    }
+  ];
+  saveHistoryCache({
+    clientId: "client-a",
+    deviceId: "device-a",
+    latestDate: "2026-12-10",
+    totalCount: 1,
+    records: rows
+  });
+  assert.equal(loadHistoryCache({ clientId: "client-b", deviceId: "device-a" }), null);
+  assert.equal(loadHistoryCache({ clientId: "client-a", deviceId: "device-a" }), null);
+  saveHistoryCache({
+    clientId: "client-a",
+    deviceId: "device-a",
+    latestDate: "2026-12-10",
+    totalCount: 1,
+    records: rows
+  });
+  assert.equal(loadHistoryCache({ clientId: "client-a", deviceId: "device-b" }), null);
+  assert.equal(loadHistoryCache({ clientId: "client-a", deviceId: "device-a" }), null);
+  saveHistoryCache({
+    clientId: "client-a",
+    deviceId: "device-a",
+    latestDate: "2026-12-10",
+    totalCount: 1,
+    records: rows
+  });
+  assert.equal(loadHistoryCache(null), null);
+  assert.equal(loadHistoryCache({ clientId: "client-a", deviceId: "device-a" }), null);
+  saveHistoryCache({
+    clientId: "client-a",
+    deviceId: "device-a",
+    latestDate: "2026-12-10",
+    totalCount: 1,
+    records: rows
+  });
+  const kept = loadHistoryCache({ clientId: "client-a", deviceId: "device-a" });
+  assert.ok(kept);
+  assert.equal(kept.records.length, 1);
+  clearHistoryCache();
+});
+test("resolveUsageSource \u51B3\u5B9A\u589E\u91CF\u3001\u7F13\u5B58\u3001\u5168\u91CF\u4E0E daily \u56DE\u9000", () => {
+  assert.equal(
+    resolveUsageSource({ hasCache: true, readSucceeded: true, recordCount: 0 }),
+    "incremental"
+  );
+  assert.equal(
+    resolveUsageSource({ hasCache: true, readSucceeded: true, recordCount: 12 }),
+    "incremental"
+  );
+  assert.equal(
+    resolveUsageSource({ hasCache: true, readSucceeded: false, recordCount: 0 }),
+    "cache"
+  );
+  assert.equal(
+    resolveUsageSource({ hasCache: false, readSucceeded: true, recordCount: 8 }),
+    "full"
+  );
+  assert.equal(
+    resolveUsageSource({ hasCache: false, readSucceeded: true, recordCount: 0 }),
+    "daily"
+  );
+  assert.equal(
+    resolveUsageSource({ hasCache: false, readSucceeded: false, recordCount: 0 }),
+    "daily"
+  );
 });

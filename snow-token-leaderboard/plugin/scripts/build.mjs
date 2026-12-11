@@ -12,7 +12,7 @@ const BANNER = `// ==UserScript==
 // @name         排行榜徽标
 // @name:en      Token Leaderboard Badge
 // @namespace    kedou
-// @version      1.3.0
+// @version      1.5.0
 // @description  在顶部状态栏居中显示 Snow App Token 用量排行与距上一名差值
 // @author       kedou
 // @license      CC-BY-NC-SA-4.0

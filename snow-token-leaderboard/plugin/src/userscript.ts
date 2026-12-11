@@ -2,9 +2,13 @@ import {
   DEFAULT_SERVER_URL,
   EVENTS,
   RANGES,
+  aggregateRecords,
   buildBatchPayload,
   buildRecordsFromBreakdown,
   clampInterval,
+  clampPosition,
+  clearHistoryCache,
+  clearPosition,
   clearRank,
   decodeAccountKey,
   emptyRank,
@@ -18,13 +22,20 @@ import {
   isPlainObject,
   isRangeValue,
   loadConfig,
+  loadHistoryCache,
+  loadPosition,
   loadRank,
+  mergeAggregatedHistory,
   normalizeRank,
   parseHttpUrl,
   pillText,
   rangeLabel,
+  readAllUsageRecords,
   readStoredConfig,
+  resolveUsageSource,
   saveConfig,
+  saveHistoryCache,
+  savePosition,
   saveRank,
   todayString,
   validateConfig,
@@ -33,8 +44,11 @@ import {
 import type {
   AggregatedRecord,
   LeaderboardConfig,
+  PillPosition,
   RangeValue,
   RankCache,
+  UsagePage,
+  UsageRecord,
 } from "./types";
 
 declare function GM_addStyle(css: string): void;
@@ -71,22 +85,75 @@ const TROPHY_PATHS = [
 
 const SCRIPT_CSS = `
 #${ROOT_ID}{position:fixed;left:50%;transform:translateX(-50%);top:9px;z-index:2147482000;display:inline-flex;align-items:center;justify-content:center;min-width:0;max-width:calc(100vw - 32px);-webkit-app-region:no-drag}
-.stl-pill{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border:1px solid var(--border-color, GrayText);border-radius:999px;background:var(--bg-secondary, Canvas);color:var(--text-primary, CanvasText);font-size:12px;line-height:1;font-family:inherit;cursor:pointer;transition:opacity .15s ease,background .15s ease,border-color .15s ease;max-width:240px}
-.stl-pill:hover{background:var(--bg-primary, ButtonFace)}
+.stl-pill{position:relative;display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border:1px solid var(--border-color, GrayText);border-radius:999px;background:var(--bg-secondary, Canvas);color:var(--text-primary, CanvasText);font-size:12px;line-height:1;font-family:inherit;cursor:grab;user-select:none;touch-action:none;transition:opacity .15s ease,background .15s ease,border-color .2s ease,box-shadow .3s ease,transform .3s ease;max-width:240px}
+.stl-pill:hover{background:var(--bg-primary, ButtonFace);border-color:var(--accent-color, Highlight)}
 .stl-pill:focus-visible{outline:2px solid var(--accent-color, Highlight);outline-offset:2px}
+.stl-pill.is-locked{cursor:pointer}
+.stl-pill.is-dragging{cursor:grabbing;box-shadow:var(--shadow-md, 0 8px 22px rgba(15,23,42,.24));transition:none}
 .stl-pill.is-first{border-color:var(--accent-green, Green);color:var(--accent-green, Green)}
 .stl-pill.is-stale{opacity:.75}
-.stl-pill.is-unconfigured{opacity:.8;border-style:dashed}
-.stl-pill.is-syncing{opacity:.6}
-.stl-pill-icon{display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;flex:0 0 auto}
+.stl-pill.is-unconfigured{opacity:.85;border-style:dashed}
+.stl-pill.is-syncing .stl-pill-icon{animation:stl-sync-pulse 1s ease-in-out infinite}
+.stl-pill-beam{position:absolute;inset:-2px;border-radius:999px;overflow:hidden;pointer-events:none;opacity:0;transition:opacity .45s ease}
+.stl-pill-rotor{position:absolute;left:50%;top:50%;width:320%;aspect-ratio:1/1;background:conic-gradient(from 0deg,rgba(255,255,255,0) 0deg,rgba(255,255,255,.9) 24deg,var(--accent-color, #10b981) 52deg,#22d3ee 78deg,rgba(255,255,255,0) 115deg,rgba(255,255,255,0) 360deg);transform:translate(-50%,-50%) rotate(0deg)}
+.stl-pill-cover{position:absolute;inset:2px;border-radius:999px;background:var(--bg-secondary, Canvas)}
+.stl-pill.is-tick .stl-pill-beam{opacity:1}
+.stl-pill.is-tick .stl-pill-rotor{animation:stl-spin 2.2s linear infinite}
+.stl-pill.is-tick{animation:stl-lift 1.4s cubic-bezier(.22,1,.36,1)}
+.stl-pill.is-tick .stl-pill-text{background:linear-gradient(100deg,currentColor 0%,currentColor 32%,#ffffff 48%,currentColor 64%,currentColor 100%);background-size:250% 100%;background-position:0% 0;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;animation:stl-shine 1.6s ease-in-out 2}
+.stl-pill.is-first .stl-pill-beam{opacity:.65}
+.stl-pill.is-first .stl-pill-rotor{background:conic-gradient(from 0deg,rgba(255,255,255,0) 0deg,#fbbf24 34deg,#10b981 68deg,rgba(255,255,255,0) 110deg,rgba(255,255,255,0) 360deg);animation:stl-spin 4.8s linear infinite}
+.stl-pill.is-fx-off .stl-pill-beam{display:none}
+.stl-pill.is-fx-off.is-tick,.stl-pill.is-fx-off .stl-pill-text,.stl-pill.is-fx-off .stl-pill-icon{animation:none!important;-webkit-text-fill-color:currentColor!important}
+.stl-pill-face{position:relative;z-index:1;display:inline-flex;align-items:center;gap:6px;min-width:0}
+.stl-pill-icon{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;flex:0 0 auto}
 .stl-pill-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
-.stl-tooltip{position:fixed;z-index:2147483000;width:248px;max-width:calc(100vw - 16px);padding:8px 10px;border:1px solid var(--border-color, GrayText);border-radius:8px;background:var(--bg-secondary, Canvas);color:var(--text-primary, CanvasText);font-size:12px;line-height:1.5;box-shadow:var(--shadow-md, 0 8px 24px rgba(15,23,42,.12));pointer-events:none;box-sizing:border-box}
+.stl-tooltip{position:fixed;z-index:2147483000;width:252px;max-width:calc(100vw - 16px);padding:8px 10px;border:1px solid var(--border-color, GrayText);border-radius:10px;background:var(--bg-secondary, Canvas);color:var(--text-primary, CanvasText);font-size:12px;line-height:1.5;box-shadow:var(--shadow-md, 0 8px 24px rgba(15,23,42,.14));pointer-events:none;box-sizing:border-box;animation:stl-fade-in .15s ease-out}
 .stl-tooltip[hidden]{display:none}
 .stl-tooltip-row{display:flex;gap:8px;justify-content:space-between;align-items:baseline;min-width:0}
 .stl-tooltip-key{flex:0 0 auto;color:var(--text-secondary, GrayText)}
 .stl-tooltip-val{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right}
-.stl-popover{position:fixed;z-index:2147483001;width:320px;max-width:calc(100vw - 16px);max-height:75vh;overflow-y:auto;padding:12px;border:1px solid var(--border-color, GrayText);border-radius:10px;background:var(--bg-secondary, Canvas);color:var(--text-primary, CanvasText);font-size:12px;line-height:1.5;box-shadow:var(--shadow-md, 0 12px 32px rgba(15,23,42,.16));box-sizing:border-box}
+.stl-popover{position:fixed;z-index:2147483001;width:348px;max-width:calc(100vw - 16px);max-height:78vh;overflow-y:auto;padding:12px;border:1px solid var(--border-color, GrayText);border-radius:12px;background:var(--bg-secondary, Canvas);color:var(--text-primary, CanvasText);font-size:12px;line-height:1.5;box-shadow:var(--shadow-md, 0 14px 36px rgba(15,23,42,.22));box-sizing:border-box}
+.stl-popover:not([hidden]){animation:stl-pop-in .2s cubic-bezier(.16,1,.3,1)}
 .stl-popover[hidden]{display:none}
+.stl-pop-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:8px;margin-bottom:8px;border-bottom:1px solid var(--border-color, rgba(127,127,127,.25))}
+.stl-pop-title-group{display:flex;align-items:center;gap:7px;min-width:0}
+.stl-pop-title-text{font-size:13px;font-weight:600;color:var(--text-primary, CanvasText);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stl-ver-badge{font-size:10px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;padding:1px 6px;border-radius:999px;background:rgba(16,185,129,.14);color:var(--accent-green, #10b981);border:1px solid rgba(16,185,129,.28)}
+.stl-head-actions{display:flex;align-items:center;gap:4px;flex:0 0 auto}
+.stl-icon-btn{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;padding:0;border:1px solid transparent;border-radius:7px;background:transparent;color:var(--text-secondary, GrayText);cursor:pointer;transition:background .15s ease,color .15s ease}
+.stl-icon-btn:hover{background:var(--bg-primary, rgba(127,127,127,.14));color:var(--text-primary, CanvasText)}
+.stl-icon-btn:focus-visible{outline:2px solid var(--accent-color, Highlight);outline-offset:1px}
+.stl-section{display:flex;flex-direction:column;gap:8px;padding:9px 10px;border:1px solid var(--border-color, rgba(127,127,127,.24));border-radius:9px;background:var(--bg-primary, Canvas)}
+.stl-section-title{font-size:11px;font-weight:600;color:var(--text-secondary, GrayText);letter-spacing:.02em}
+.stl-grid-2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.stl-field-head{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.stl-switch{display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;font-size:12px;padding:2px 0}
+.stl-switch-input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
+.stl-switch-track{position:relative;display:inline-flex;align-items:center;width:32px;height:18px;flex:0 0 auto;border-radius:999px;background:var(--border-color, rgba(127,127,127,.45));transition:background .18s ease}
+.stl-switch-thumb{position:absolute;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .18s ease}
+.stl-switch-input:checked + .stl-switch-track{background:var(--accent-color, #10b981)}
+.stl-switch-input:checked + .stl-switch-track .stl-switch-thumb{transform:translateX(14px)}
+.stl-switch-input:focus-visible + .stl-switch-track{outline:2px solid var(--accent-color, Highlight);outline-offset:2px}
+.stl-actions-bar{display:flex;gap:6px;align-items:center}
+.stl-actions-bar .stl-btn-primary{flex:1}
+.stl-sync-box{display:flex;flex-direction:column;gap:4px;padding:7px 9px;border-radius:8px;background:var(--bg-primary, rgba(127,127,127,.08));border:1px solid var(--border-color, rgba(127,127,127,.22))}
+.stl-sync-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;color:var(--text-secondary, GrayText)}
+.stl-collapse{border:1px solid var(--border-color, rgba(127,127,127,.24));border-radius:9px;background:var(--bg-primary, Canvas);padding:7px 10px}
+.stl-collapse summary{display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;font-size:12px;font-weight:500;color:var(--text-primary, CanvasText);list-style:none}
+.stl-collapse summary::-webkit-details-marker{display:none}
+.stl-collapse-body{display:flex;flex-direction:column;gap:6px;margin-top:8px;padding-top:8px;border-top:1px solid var(--border-color, rgba(127,127,127,.2))}
+.stl-progress{position:relative;height:5px;width:100%;border-radius:999px;background:var(--bg-secondary, rgba(127,127,127,.18));overflow:hidden}
+.stl-progress-bar{position:relative;height:100%;border-radius:999px;background:linear-gradient(90deg,var(--accent-color, #10b981),#22d3ee);transition:width .35s ease}
+.stl-progress-bar::after{content:"";position:absolute;inset:0;width:45%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.55),transparent);animation:stl-bar-sweep 2.4s ease-in-out infinite}
+@keyframes stl-spin{from{transform:translate(-50%,-50%) rotate(0deg)}to{transform:translate(-50%,-50%) rotate(360deg)}}
+@keyframes stl-lift{0%{transform:translateY(0) scale(1)}25%{transform:translateY(-2px) scale(1.03)}100%{transform:translateY(0) scale(1)}}
+@keyframes stl-shine{from{background-position:0% 0}to{background-position:100% 0}}
+@keyframes stl-sync-pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.45;transform:scale(.88)}}
+@keyframes stl-pop-in{from{opacity:0;transform:translateY(6px) scale(.97)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes stl-fade-in{from{opacity:0}to{opacity:1}}
+@keyframes stl-bar-sweep{0%{transform:translateX(-100%)}65%,100%{transform:translateX(220%)}}
+@media (prefers-reduced-motion:reduce){.stl-pill,.stl-pill-rotor,.stl-pill-text,.stl-pill-icon,.stl-popover,.stl-tooltip,.stl-progress-bar::after{animation:none!important;transition:none!important}}
 .stl-popover-title{margin:0 0 8px;font-size:13px;font-weight:600;color:var(--text-primary, CanvasText);overflow-wrap:anywhere}
 .stl-card{display:flex;flex-direction:column;gap:8px;min-width:0;padding:10px;border:1px solid var(--border-color, GrayText);border-radius:8px;background:var(--bg-primary, Canvas);box-sizing:border-box;margin-bottom:8px}
 .stl-card-head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
@@ -150,16 +217,78 @@ let popoverOpen = false;
 let view: "menu" | "settings" | "bind" = "menu";
 let autoTimer: number | null = null;
 let tooltipTimer: number | null = null;
+let tickTimer: number | null = null;
 let statusLine = "";
+let syncProgressPct = 0;
+let syncProgressBox: HTMLElement | null = null;
+let syncProgressBar: HTMLElement | null = null;
+let syncProgressPctNode: HTMLElement | null = null;
 let noticeNode: HTMLElement | null = null;
+let snowIconCounter = 0;
+let dragActive = false;
+let dragMoved = false;
+let dragPointerId = -1;
+let dragStartX = 0;
+let dragStartY = 0;
+let dragOriginLeft = 0;
+let dragOriginTop = 0;
+let suppressNextClick = false;
+
+function applyPillPosition(pos: PillPosition | null): void {
+  if (!rootNode) return;
+  if (!pos) {
+    rootNode.style.left = "50%";
+    rootNode.style.top = "9px";
+    rootNode.style.transform = "translateX(-50%)";
+    return;
+  }
+  const viewportW = window.innerWidth || document.documentElement.clientWidth || 1024;
+  const viewportH = window.innerHeight || document.documentElement.clientHeight || 768;
+  const width = rootNode.offsetWidth || 180;
+  const height = rootNode.offsetHeight || 26;
+  const clamped = clampPosition(pos.x, pos.y, width, height, viewportW, viewportH);
+  rootNode.style.transform = "none";
+  rootNode.style.left = clamped.x + "px";
+  rootNode.style.top = clamped.y + "px";
+}
+
+function resetPillPosition(): void {
+  clearPosition();
+  applyPillPosition(null);
+  setStatus("已恢复顶部居中位置");
+}
+
+function triggerPillTick(): void {
+  if (!pillButton || disposed) return;
+  pillButton.classList.remove("is-tick");
+  void pillButton.offsetWidth;
+  pillButton.classList.add("is-tick");
+  if (tickTimer !== null) window.clearTimeout(tickTimer);
+  tickTimer = window.setTimeout(() => {
+    tickTimer = null;
+    if (pillButton) pillButton.classList.remove("is-tick");
+  }, 3600);
+}
 
 function setText(node: HTMLElement, text: string): void {
   if (node.textContent !== text) node.textContent = text;
 }
 
-function setStatus(text: string): void {
+function setStatus(text: string, pct?: number): void {
   statusLine = text;
+  if (typeof pct === "number" && Number.isFinite(pct)) {
+    syncProgressPct = Math.max(0, Math.min(100, Math.round(pct)));
+  }
   if (noticeNode) setText(noticeNode, text);
+  if (syncProgressBox) {
+    syncProgressBox.hidden = !syncing && !text;
+  }
+  if (syncProgressBar) {
+    syncProgressBar.style.width = (syncing ? Math.max(6, syncProgressPct) : 100) + "%";
+  }
+  if (syncProgressPctNode) {
+    setText(syncProgressPctNode, syncing ? syncProgressPct + "%" : "");
+  }
 }
 
 function dispatchWindow(name: string, detail?: unknown): void {
@@ -174,6 +303,101 @@ function dispatchWindow(name: string, detail?: unknown): void {
       return;
     }
   }
+}
+
+function createSnowIcon(size = 16): SVGSVGElement {
+  const ns = "http://www.w3.org/2000/svg";
+  snowIconCounter += 1;
+  const uid = "stl-si-" + snowIconCounter;
+  const bgId = uid + "-bg";
+  const flakeId = uid + "-fl";
+  const bubbleId = uid + "-bb";
+
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("width", String(size));
+  svg.setAttribute("height", String(size));
+  svg.setAttribute("viewBox", "0 0 64 64");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("focusable", "false");
+
+  const defs = document.createElementNS(ns, "defs");
+  const makeGrad = (id: string, x1: string, y1: string, x2: string, y2: string, stops: Array<[string, string]>) => {
+    const g = document.createElementNS(ns, "linearGradient");
+    g.setAttribute("id", id);
+    g.setAttribute("x1", x1);
+    g.setAttribute("y1", y1);
+    g.setAttribute("x2", x2);
+    g.setAttribute("y2", y2);
+    g.setAttribute("gradientUnits", "userSpaceOnUse");
+    for (const [offset, color] of stops) {
+      const stop = document.createElementNS(ns, "stop");
+      stop.setAttribute("offset", offset);
+      stop.setAttribute("stop-color", color);
+      g.appendChild(stop);
+    }
+    return g;
+  };
+  defs.append(
+    makeGrad(bgId, "6", "6", "58", "58", [["0%", "#0f172a"], ["60%", "#13233a"], ["100%", "#0d2b38"]]),
+    makeGrad(flakeId, "8", "8", "32", "34", [["0%", "#38bdf8"], ["55%", "#60a5fa"], ["100%", "#818cf8"]]),
+    makeGrad(bubbleId, "18", "16", "56", "56", [["0%", "#22d3ee"], ["55%", "#10b981"], ["100%", "#34d399"]]),
+  );
+  svg.appendChild(defs);
+
+  const bg = document.createElementNS(ns, "rect");
+  bg.setAttribute("x", "2");
+  bg.setAttribute("y", "2");
+  bg.setAttribute("width", "60");
+  bg.setAttribute("height", "60");
+  bg.setAttribute("rx", "14");
+  bg.setAttribute("fill", "url(#" + bgId + ")");
+  svg.appendChild(bg);
+
+  const makePath = (d: string, stroke: string, width: string) => {
+    const p = document.createElementNS(ns, "path");
+    p.setAttribute("d", d);
+    p.setAttribute("stroke", stroke);
+    p.setAttribute("stroke-width", width);
+    p.setAttribute("stroke-linecap", "round");
+    p.setAttribute("stroke-linejoin", "round");
+    return p;
+  };
+
+  svg.appendChild(
+    makePath("M32 18h14a8 8 0 0 1 8 8v16a8 8 0 0 1-8 8H31l-7.5 6.5V50H22a8 8 0 0 1-8-8V34", "url(#" + bubbleId + ")", "4"),
+  );
+  svg.appendChild(makePath("M28 32l6 4.5-6 4.5", "url(#" + bubbleId + ")", "3.8"));
+  svg.appendChild(makePath("M38.5 41.5h6.5", "#38bdf8", "3.8"));
+  for (const d of [
+    "M19 9v18M11.2 13.5l15.6 9M26.8 13.5l-15.6 9",
+    "M16.6 11.4l2.4 2.1 2.4-2.1",
+    "M16.6 24.6l2.4-2.1 2.4 2.1",
+    "M11.6 16.4l2.9-.7-.8-2.8",
+    "M26.4 19.6l-2.9.7.8 2.8",
+  ]) {
+    svg.appendChild(makePath(d, "url(#" + flakeId + ")", "3"));
+  }
+  return svg;
+}
+
+function createNavIcon(kind: "back" | "close"): SVGSVGElement {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("width", "14");
+  svg.setAttribute("height", "14");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", "2");
+  svg.setAttribute("stroke-linecap", "round");
+  svg.setAttribute("stroke-linejoin", "round");
+  svg.setAttribute("aria-hidden", "true");
+  const d = kind === "back" ? "M19 12H5M12 19l-7-7 7-7" : "M18 6L6 18M6 6l12 12";
+  const p = document.createElementNS(ns, "path");
+  p.setAttribute("d", d);
+  svg.appendChild(p);
+  return svg;
 }
 
 function createTrophyIcon(size = 15): SVGSVGElement {
@@ -279,6 +503,7 @@ function buildTooltipContent(): void {
       ? "同步失败：" + rank.lastError
       : "正常";
   rows.push(["状态", stateText]);
+  rows.push(["交互", config.lockPosition ? "位置已锁定" : "按住拖动 · 双击复位"]);
   for (const row of rows) {
     const line = document.createElement("div");
     line.className = "stl-tooltip-row";
@@ -299,6 +524,10 @@ function showTooltip(): void {
   if (tooltipTimer !== null) {
     window.clearTimeout(tooltipTimer);
     tooltipTimer = null;
+  }
+  if (tickTimer !== null) {
+    window.clearTimeout(tickTimer);
+    tickTimer = null;
   }
   buildTooltipContent();
   tooltipNode.hidden = false;
@@ -362,7 +591,7 @@ function renderPill(): void {
   const displayText = compact
     ? configured
       ? rank && rank.rank >= 1
-        ? "#" + rank.rank
+        ? "第 " + rank.rank + " 名"
         : "未同步"
       : "未配置"
     : text;
@@ -374,6 +603,8 @@ function renderPill(): void {
     configured && !!rank && rank.rank >= 1 && !!rank.lastError,
   );
   pillButton.classList.toggle("is-syncing", pillBusy);
+  pillButton.classList.toggle("is-locked", Boolean(stored?.lockPosition));
+  pillButton.classList.toggle("is-fx-off", stored?.enableEffects === false);
   pillButton.setAttribute("aria-label", buildAriaLabel(configured, rank, text));
 }
 
@@ -387,14 +618,31 @@ function createRoot(): HTMLDivElement {
   button.setAttribute("aria-haspopup", "dialog");
   button.setAttribute("aria-expanded", "false");
   button.setAttribute("aria-describedby", TOOLTIP_ID);
+  const beam = document.createElement("span");
+  beam.className = "stl-pill-beam";
+  beam.setAttribute("aria-hidden", "true");
+  const rotor = document.createElement("span");
+  rotor.className = "stl-pill-rotor";
+  const cover = document.createElement("span");
+  cover.className = "stl-pill-cover";
+  beam.append(rotor, cover);
+
+  const face = document.createElement("span");
+  face.className = "stl-pill-face";
   const iconWrap = document.createElement("span");
   iconWrap.className = "stl-pill-icon";
-  iconWrap.appendChild(createTrophyIcon());
+  iconWrap.appendChild(createSnowIcon(16));
   const textNode = document.createElement("span");
   textNode.className = "stl-pill-text";
   textNode.textContent = "排行榜未配置";
-  button.append(iconWrap, textNode);
+  face.append(iconWrap, textNode);
+  button.append(beam, face);
   button.addEventListener("click", onPillClick);
+  button.addEventListener("dblclick", onPillDoubleClick);
+  button.addEventListener("pointerdown", onPillPointerDown);
+  button.addEventListener("pointermove", onPillPointerMove);
+  button.addEventListener("pointerup", onPillPointerUp);
+  button.addEventListener("pointercancel", onPillPointerUp);
   button.addEventListener("pointerenter", showTooltip);
   button.addEventListener("pointerleave", scheduleHideTooltip);
   button.addEventListener("focus", showTooltip);
@@ -407,8 +655,79 @@ function createRoot(): HTMLDivElement {
   return node;
 }
 
+function onPillDoubleClick(event: MouseEvent): void {
+  event.stopPropagation();
+  const stored = readStoredConfig();
+  if (stored?.lockPosition) return;
+  resetPillPosition();
+}
+
+function onPillPointerDown(event: PointerEvent): void {
+  if (event.button !== 0 || !rootNode || !pillButton) return;
+  const stored = readStoredConfig();
+  if (stored?.lockPosition) return;
+  const rect = rootNode.getBoundingClientRect();
+  dragActive = true;
+  dragMoved = false;
+  dragPointerId = event.pointerId;
+  dragStartX = event.clientX;
+  dragStartY = event.clientY;
+  dragOriginLeft = rect.left;
+  dragOriginTop = rect.top;
+  try {
+    pillButton.setPointerCapture(event.pointerId);
+  } catch {
+    // ignore
+  }
+}
+
+function onPillPointerMove(event: PointerEvent): void {
+  if (!dragActive || event.pointerId !== dragPointerId || !rootNode || !pillButton) return;
+  const dx = event.clientX - dragStartX;
+  const dy = event.clientY - dragStartY;
+  if (!dragMoved && Math.hypot(dx, dy) < 5) return;
+  if (!dragMoved) {
+    dragMoved = true;
+    pillButton.classList.add("is-dragging");
+    hideTooltip();
+    if (popoverOpen) closePopover(false);
+  }
+  applyPillPosition({
+    x: dragOriginLeft + dx,
+    y: dragOriginTop + dy,
+  });
+}
+
+function onPillPointerUp(event: PointerEvent): void {
+  if (!dragActive || event.pointerId !== dragPointerId) return;
+  dragActive = false;
+  if (pillButton) {
+    pillButton.classList.remove("is-dragging");
+    try {
+      if (pillButton.hasPointerCapture(event.pointerId)) {
+        pillButton.releasePointerCapture(event.pointerId);
+      }
+    } catch {
+      // ignore
+    }
+  }
+  if (dragMoved && rootNode) {
+    const rect = rootNode.getBoundingClientRect();
+    savePosition({ x: rect.left, y: rect.top });
+    suppressNextClick = true;
+    window.setTimeout(() => {
+      suppressNextClick = false;
+    }, 0);
+  }
+  dragMoved = false;
+}
+
 function onPillClick(event: MouseEvent): void {
   event.stopPropagation();
+  if (suppressNextClick) {
+    suppressNextClick = false;
+    return;
+  }
   if (popoverOpen) closePopover();
   else openPopover();
 }
@@ -434,6 +753,7 @@ function ensureMounted(): void {
   }
   if (!rootNode) rootNode = createRoot();
   host.appendChild(rootNode);
+  applyPillPosition(loadPosition());
   renderPill();
 }
 
@@ -501,6 +821,9 @@ function menuButton(label: string, handler: () => void): HTMLButtonElement {
 function renderPopover(): void {
   if (!popoverNode) return;
   noticeNode = null;
+  syncProgressBox = null;
+  syncProgressBar = null;
+  syncProgressPctNode = null;
   popoverNode.replaceChildren();
   if (view === "settings") renderSettings(popoverNode);
   else if (view === "bind") renderBind(popoverNode);
@@ -543,7 +866,7 @@ function renderStatusCard(container: HTMLElement): void {
   if (rank && rank.rank >= 1) {
     const badge = document.createElement("span");
     badge.className = "stl-badge";
-    badge.textContent = "#" + rank.rank;
+    badge.textContent = "第 " + rank.rank + " 名";
     head.appendChild(badge);
   }
   card.appendChild(head);
@@ -577,6 +900,17 @@ function renderStatusCard(container: HTMLElement): void {
       ),
     );
     card.appendChild(metrics);
+    if (rank.rank > 1 && rank.prevUser && rank.prevUser.tokens > 0) {
+      const pct = Math.min(99, Math.max(4, Math.round((rank.myTokens / rank.prevUser.tokens) * 100)));
+      const progress = document.createElement("div");
+      progress.className = "stl-progress";
+      progress.title = "追赶进度 " + pct + "%";
+      const bar = document.createElement("div");
+      bar.className = "stl-progress-bar";
+      bar.style.width = pct + "%";
+      progress.appendChild(bar);
+      card.appendChild(progress);
+    }
     if (rank.lastError) {
       const error = document.createElement("p");
       error.className = "stl-status is-error";
@@ -715,6 +1049,7 @@ function bindAccount(parsed: { clientId: string; clientSecret: string }): void {
   const finish = () => {
     saveConfig(nextConfig);
     clearRank();
+    clearHistoryCache();
     dispatchWindow(EVENTS.configChanged);
     setStatus("已绑定账号，正在同步…");
     closePopover(false);
@@ -744,6 +1079,8 @@ function createAccount(): void {
     deviceId: base.deviceId || generateDeviceId(),
     accountBound: true,
   });
+  clearRank();
+  clearHistoryCache();
   dispatchWindow(EVENTS.configChanged);
   setStatus("账号已创建，正在同步…");
   closePopover(false);
@@ -784,9 +1121,16 @@ function renderMenu(container: HTMLElement): void {
   menu.className = "stl-menu";
   menu.appendChild(menuButton("打开网页版排行榜", openLeaderboard));
   menu.appendChild(
-    menuButton("立即同步", () => {
+    menuButton("立即同步（增量）", () => {
       closePopover(false);
       void runSync({ silent: false });
+    }),
+  );
+  menu.appendChild(
+    menuButton("全量重同步（清缓存）", () => {
+      clearHistoryCache();
+      closePopover(false);
+      void runSync({ silent: false, forceFull: true });
     }),
   );
   menu.appendChild(
@@ -893,33 +1237,101 @@ function field(labelText: string, control: HTMLElement): HTMLLabelElement {
   return label;
 }
 
+function makeSwitchRow(labelText: string, checked: boolean): { row: HTMLLabelElement; input: HTMLInputElement } {
+  const row = document.createElement("label");
+  row.className = "stl-switch";
+  const text = document.createElement("span");
+  text.textContent = labelText;
+  const input = document.createElement("input");
+  input.type = "checkbox";
+  input.className = "stl-switch-input";
+  input.checked = checked;
+  const track = document.createElement("span");
+  track.className = "stl-switch-track";
+  track.setAttribute("aria-hidden", "true");
+  const thumb = document.createElement("span");
+  thumb.className = "stl-switch-thumb";
+  track.appendChild(thumb);
+  row.append(text, input, track);
+  return { row, input };
+}
+
 function renderSettings(container: HTMLElement): void {
   const config = readValidConfig() ?? loadConfig();
-  const title = document.createElement("div");
-  title.className = "stl-popover-title";
-  title.textContent = "排行榜设置";
-  container.appendChild(title);
+
+  const head = document.createElement("div");
+  head.className = "stl-pop-head";
+  const titleGroup = document.createElement("div");
+  titleGroup.className = "stl-pop-title-group";
+  titleGroup.appendChild(createSnowIcon(18));
+  const titleText = document.createElement("span");
+  titleText.className = "stl-pop-title-text";
+  titleText.textContent = "排行榜设置";
+  const verBadge = document.createElement("span");
+  verBadge.className = "stl-ver-badge";
+  verBadge.textContent = "v1.5.0";
+  titleGroup.append(titleText, verBadge);
+
+  const headActions = document.createElement("div");
+  headActions.className = "stl-head-actions";
+  const backIconBtn = document.createElement("button");
+  backIconBtn.type = "button";
+  backIconBtn.className = "stl-icon-btn";
+  backIconBtn.title = "返回";
+  backIconBtn.setAttribute("aria-label", "返回主菜单");
+  backIconBtn.appendChild(createNavIcon("back"));
+  backIconBtn.addEventListener("click", () => {
+    view = "menu";
+    renderPopover();
+    repositionPopover();
+    if (popoverNode) focusFirst(popoverNode);
+  });
+
+  const closeIconBtn = document.createElement("button");
+  closeIconBtn.type = "button";
+  closeIconBtn.className = "stl-icon-btn";
+  closeIconBtn.title = "关闭";
+  closeIconBtn.setAttribute("aria-label", "关闭设置面板");
+  closeIconBtn.appendChild(createNavIcon("close"));
+  closeIconBtn.addEventListener("click", () => closePopover());
+  headActions.append(backIconBtn, closeIconBtn);
+  head.append(titleGroup, headActions);
+  container.appendChild(head);
 
   const form = document.createElement("div");
   form.className = "stl-form";
 
+  // Section 1: 基础配置
+  const baseSection = document.createElement("div");
+  baseSection.className = "stl-section";
+  const baseTitle = document.createElement("div");
+  baseTitle.className = "stl-section-title";
+  baseTitle.textContent = "基础配置";
+
+  const nickWrap = document.createElement("label");
+  nickWrap.className = "stl-field";
+  const nickHead = document.createElement("div");
+  nickHead.className = "stl-field-head";
+  const nickLabel = document.createElement("span");
+  nickLabel.className = "stl-label";
+  nickLabel.textContent = "昵称";
+  const counter = document.createElement("span");
+  counter.className = "stl-hint";
   const nickname = document.createElement("input");
   nickname.className = "stl-input";
   nickname.type = "text";
   nickname.maxLength = 32;
   nickname.value = config.displayName;
-  const counter = document.createElement("span");
-  counter.className = "stl-hint";
   const updateCounter = (): void => {
     counter.textContent = Array.from(nickname.value.trim()).length + "/32";
   };
   updateCounter();
   nickname.addEventListener("input", updateCounter);
+  nickHead.append(nickLabel, counter);
+  nickWrap.append(nickHead, nickname);
 
-  const server = document.createElement("div");
-  server.className = "stl-input stl-clientid";
-  server.textContent = DEFAULT_SERVER_URL;
-  server.title = DEFAULT_SERVER_URL;
+  const grid2 = document.createElement("div");
+  grid2.className = "stl-grid-2";
 
   const rangeSelect = document.createElement("select");
   rangeSelect.className = "stl-select";
@@ -931,15 +1343,6 @@ function renderSettings(container: HTMLElement): void {
     rangeSelect.appendChild(element);
   }
 
-  const autoRow = document.createElement("label");
-  autoRow.className = "stl-check";
-  const auto = document.createElement("input");
-  auto.type = "checkbox";
-  auto.checked = config.autoSync;
-  const autoText = document.createElement("span");
-  autoText.textContent = "自动同步";
-  autoRow.append(auto, autoText);
-
   const interval = document.createElement("input");
   interval.className = "stl-input";
   interval.type = "number";
@@ -948,19 +1351,74 @@ function renderSettings(container: HTMLElement): void {
   interval.step = "1";
   interval.value = String(config.intervalMinutes);
 
+  grid2.append(field("展示口径", rangeSelect), field("同步间隔 (分钟)", interval));
+
+  const server = document.createElement("div");
+  server.className = "stl-input stl-clientid";
+  server.style.display = "flex";
+  server.style.alignItems = "center";
+  server.textContent = DEFAULT_SERVER_URL;
+  server.title = DEFAULT_SERVER_URL;
+
+  baseSection.append(baseTitle, nickWrap, grid2, field("服务端（固定只读）", server));
+
+  // Section 2: 外观与交互
+  const fxSection = document.createElement("div");
+  fxSection.className = "stl-section";
+  const fxTitle = document.createElement("div");
+  fxTitle.className = "stl-section-title";
+  fxTitle.textContent = "外观与交互";
+
+  const autoSwitch = makeSwitchRow("自动定时同步", config.autoSync);
+  const lockSwitch = makeSwitchRow("锁定徽标位置（禁止拖动）", Boolean(config.lockPosition));
+  const fxSwitch = makeSwitchRow("胶囊流光动效", config.enableEffects !== false);
+
+  const posRow = document.createElement("div");
+  posRow.className = "stl-field-head";
+  const posHint = document.createElement("span");
+  posHint.className = "stl-hint";
+  posHint.textContent = "按住胶囊拖动 · 双击复位";
+  const resetPosButton = document.createElement("button");
+  resetPosButton.type = "button";
+  resetPosButton.className = "stl-btn";
+  resetPosButton.style.height = "24px";
+  resetPosButton.style.fontSize = "11px";
+  resetPosButton.textContent = "重置位置";
+  resetPosButton.addEventListener("click", () => resetPillPosition());
+  posRow.append(posHint, resetPosButton);
+
+  fxSection.append(fxTitle, autoSwitch.row, lockSwitch.row, fxSwitch.row, posRow);
+
   const errorLine = document.createElement("p");
   errorLine.className = "stl-status is-error";
   errorLine.hidden = true;
 
-  const noticeLine = document.createElement("p");
-  noticeLine.className = "stl-status";
+  const syncBox = document.createElement("div");
+  syncBox.className = "stl-sync-box";
+  syncBox.hidden = !syncing && !statusLine;
+  const syncHead = document.createElement("div");
+  syncHead.className = "stl-sync-head";
+  const noticeLine = document.createElement("span");
   noticeLine.textContent = statusLine;
   noticeNode = noticeLine;
+  const pctNode = document.createElement("span");
+  pctNode.textContent = syncing ? syncProgressPct + "%" : "";
+  syncProgressPctNode = pctNode;
+  syncHead.append(noticeLine, pctNode);
+  const syncProg = document.createElement("div");
+  syncProg.className = "stl-progress";
+  const syncBar = document.createElement("div");
+  syncBar.className = "stl-progress-bar";
+  syncBar.style.width = (syncing ? Math.max(6, syncProgressPct) : 100) + "%";
+  syncProg.appendChild(syncBar);
+  syncBox.append(syncHead, syncProg);
+  syncProgressBox = syncBox;
+  syncProgressBar = syncBar;
 
   const saveButton = document.createElement("button");
   saveButton.type = "button";
   saveButton.className = "stl-btn stl-btn-primary";
-  saveButton.textContent = "保存";
+  saveButton.textContent = "保存配置";
   saveButton.addEventListener("click", () => {
     const parsedInterval = Number(interval.value);
     const identity =
@@ -972,7 +1430,9 @@ function renderSettings(container: HTMLElement): void {
       ...identity,
       displayName: nickname.value,
       range: rangeSelect.value as RangeValue,
-      autoSync: auto.checked,
+      autoSync: autoSwitch.input.checked,
+      lockPosition: lockSwitch.input.checked,
+      enableEffects: fxSwitch.input.checked,
       intervalMinutes:
         interval.value.trim() !== "" && Number.isFinite(parsedInterval)
           ? clampInterval(parsedInterval)
@@ -989,7 +1449,7 @@ function renderSettings(container: HTMLElement): void {
       return;
     }
     saveConfig(result.config);
-    setStatus("已保存");
+    setStatus("配置已保存", 100);
     dispatchWindow(EVENTS.configChanged);
     renderPill();
     errorLine.hidden = true;
@@ -997,30 +1457,57 @@ function renderSettings(container: HTMLElement): void {
     repositionPopover();
   });
 
-  const backButton = document.createElement("button");
-  backButton.type = "button";
-  backButton.className = "stl-btn";
-  backButton.textContent = "返回";
-  backButton.addEventListener("click", () => {
-    view = "menu";
-    renderPopover();
-    repositionPopover();
-    if (popoverNode) focusFirst(popoverNode);
+  const syncNowBtn = document.createElement("button");
+  syncNowBtn.type = "button";
+  syncNowBtn.className = "stl-btn";
+  syncNowBtn.textContent = syncing ? "同步中…" : "立即同步";
+  syncNowBtn.disabled = syncing;
+  syncNowBtn.addEventListener("click", () => {
+    void runSync({ silent: false });
   });
 
-  const closeButton = document.createElement("button");
-  closeButton.type = "button";
-  closeButton.className = "stl-btn";
-  closeButton.textContent = "关闭";
-  closeButton.addEventListener("click", () => closePopover());
+  const actionsBar = document.createElement("div");
+  actionsBar.className = "stl-actions-bar";
+  actionsBar.append(saveButton, syncNowBtn);
 
-  const actions = document.createElement("div");
-  actions.className = "stl-actions";
-  actions.append(saveButton, backButton, closeButton);
+  // Section 3: Collapsible 账号与多设备身份
+  const accountKey =
+    config.clientId && config.clientSecret
+      ? encodeAccountKey(config.clientId, config.clientSecret)
+      : "";
 
-  const identityTitle = document.createElement("div");
-  identityTitle.className = "stl-label";
-  identityTitle.textContent = "客户端 ID";
+  const details = document.createElement("details");
+  details.className = "stl-collapse";
+  const summary = document.createElement("summary");
+  const summaryTitle = document.createElement("span");
+  summaryTitle.textContent = "账号与多设备身份";
+  const quickKeyBtn = document.createElement("button");
+  quickKeyBtn.type = "button";
+  quickKeyBtn.className = "stl-btn";
+  quickKeyBtn.style.height = "22px";
+  quickKeyBtn.style.fontSize = "11px";
+  quickKeyBtn.textContent = "复制账号密钥";
+  quickKeyBtn.disabled = !accountKey;
+  quickKeyBtn.addEventListener("click", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!accountKey) return;
+    const done = (): void => {
+      quickKeyBtn.textContent = "已复制";
+      setStatus("账号密钥已复制，可在其他设备绑定");
+    };
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        navigator.clipboard.writeText(accountKey).then(done, () => setStatus("复制失败"));
+      }
+    } catch {
+      setStatus("复制失败");
+    }
+  });
+  summary.append(summaryTitle, quickKeyBtn);
+
+  const collapseBody = document.createElement("div");
+  collapseBody.className = "stl-collapse-body";
 
   const clientIdInput = document.createElement("input");
   clientIdInput.className = "stl-input stl-clientid";
@@ -1038,28 +1525,18 @@ function renderSettings(container: HTMLElement): void {
   copyButton.disabled = !config.clientId;
   copyButton.addEventListener("click", () => {
     if (!config.clientId) return;
-    const done = (): void => {
-      copyButton.textContent = "已复制";
-      setStatus("客户端 ID 已复制");
-    };
-    const fallback = (): void => {
-      try {
-        clientIdInput.focus();
-        clientIdInput.select();
-      } catch {
-        return;
-      }
-      copyButton.textContent = "复制失败";
-      setStatus("复制失败，已选中文本，请手动复制。");
-    };
     try {
       if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
-        navigator.clipboard.writeText(config.clientId).then(done, fallback);
-      } else {
-        fallback();
+        navigator.clipboard.writeText(config.clientId).then(
+          () => {
+            copyButton.textContent = "已复制";
+            setStatus("客户端 ID 已复制");
+          },
+          () => setStatus("复制失败"),
+        );
       }
     } catch {
-      fallback();
+      setStatus("复制失败");
     }
   });
 
@@ -1067,75 +1544,20 @@ function renderSettings(container: HTMLElement): void {
   identityRow.className = "stl-inline-row";
   identityRow.append(clientIdInput, copyButton);
 
-  const accountKey =
-    config.clientId && config.clientSecret
-      ? encodeAccountKey(config.clientId, config.clientSecret)
-      : "";
-
-  const keyButton = document.createElement("button");
-  keyButton.type = "button";
-  keyButton.className = "stl-btn";
-  keyButton.textContent = "复制账号密钥";
-  keyButton.disabled = !accountKey;
-  keyButton.addEventListener("click", () => {
-    if (!accountKey) return;
-    const done = (): void => {
-      keyButton.textContent = "已复制";
-      setStatus("账号密钥已复制，可在另一台电脑绑定同一账号");
-    };
-    const fallback = (): void => {
-      keyButton.textContent = "复制失败";
-      setStatus("复制失败，请检查剪贴板权限");
-    };
-    try {
-      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
-        navigator.clipboard.writeText(accountKey).then(done, fallback);
-      } else {
-        fallback();
-      }
-    } catch {
-      fallback();
-    }
-  });
-
-  const deviceTitle = document.createElement("div");
-  deviceTitle.className = "stl-label";
-  deviceTitle.textContent = "设备 ID";
-
   const deviceInput = document.createElement("input");
   deviceInput.className = "stl-input stl-clientid";
   deviceInput.type = "text";
   deviceInput.readOnly = true;
   deviceInput.value = config.deviceId || "尚未生成";
 
-  const identityActions = document.createElement("div");
-  identityActions.className = "stl-actions";
-  identityActions.appendChild(keyButton);
-
   const identityHint = document.createElement("span");
   identityHint.className = "stl-hint";
-  identityHint.textContent =
-    "账号 ID 与设备 ID 固定，不支持修改。账号密钥用于在另一台电脑绑定同一账号，多设备用量自动叠加。";
+  identityHint.textContent = "多台电脑绑定同一账号密钥后用量自动叠加。";
 
-  const divider = document.createElement("hr");
-  divider.className = "stl-divider";
+  collapseBody.append(field("客户端 ID", identityRow), field("设备 ID", deviceInput), identityHint);
+  details.append(summary, collapseBody);
 
-  form.appendChild(field("昵称", nickname));
-  form.appendChild(counter);
-  form.appendChild(field("服务端地址（固定）", server));
-  form.appendChild(field("展示口径", rangeSelect));
-  form.appendChild(autoRow);
-  form.appendChild(field("同步间隔（分钟）", interval));
-  form.appendChild(actions);
-  form.appendChild(errorLine);
-  form.appendChild(noticeLine);
-  form.appendChild(divider);
-  form.appendChild(identityTitle);
-  form.appendChild(identityRow);
-  form.appendChild(deviceTitle);
-  form.appendChild(deviceInput);
-  form.appendChild(identityActions);
-  form.appendChild(identityHint);
+  form.append(baseSection, fxSection, actionsBar, errorLine, syncBox, details);
   container.appendChild(form);
 }
 
@@ -1154,6 +1576,65 @@ function onDocumentKeyDown(event: KeyboardEvent): void {
     return;
   }
   hideTooltip();
+}
+
+async function getAllUsageRecords(cutoffDate?: string): Promise<UsageRecord[]> {
+  const metadata = snow.metadata;
+  if (!metadata) throw new Error("usage 元数据不可用");
+  let stoppedEarly = false;
+  return readAllUsageRecords(
+    async (offset: number, limit: number): Promise<UsagePage> => {
+      if (stoppedEarly) return { items: [] };
+      const result = await metadata.get(["usage"], {
+        params: { limit, offset },
+      });
+      const payload = isPlainObject(result) ? result : {};
+      const denied = payload.denied;
+      if (Array.isArray(denied) && denied.indexOf("usage") >= 0) {
+        throw new Error("usage 数据域未授权");
+      }
+      const domains = isPlainObject(payload.domains) ? payload.domains : {};
+      const usage = isPlainObject(domains.usage) ? domains.usage : null;
+      const recordsObj = usage && isPlainObject(usage.records) ? usage.records : null;
+      const rawItems =
+        recordsObj && Array.isArray(recordsObj.items)
+          ? (recordsObj.items as UsageRecord[])
+          : [];
+      const total =
+        recordsObj && typeof recordsObj.total === "number" ? recordsObj.total : undefined;
+      if (!cutoffDate || rawItems.length === 0) {
+        return { items: rawItems, total };
+      }
+      const filtered: UsageRecord[] = [];
+      for (const item of rawItems) {
+        const createdAt = typeof item?.createdAt === "string" ? item.createdAt.slice(0, 10) : "";
+        if (createdAt && createdAt < cutoffDate) {
+          stoppedEarly = true;
+          break;
+        }
+        filtered.push(item);
+      }
+      if (stoppedEarly) {
+        return { items: filtered, total: offset + filtered.length };
+      }
+      return { items: filtered, total };
+    },
+    {
+      pageSize: 2000,
+      max: 500000,
+      sleep: () => new Promise((r) => setTimeout(r, 5)),
+      onProgress: (loaded, total) => {
+        if (cutoffDate) {
+          setStatus(`正在增量同步最新记录 (${formatExact(loaded)} 条)…`, 45);
+        } else if (total > 0) {
+          const pct = Math.min(95, Math.round((loaded / total) * 100));
+          setStatus(`正在读取模型历史 (${formatExact(loaded)} / ${formatExact(total)})`, pct);
+        } else if (loaded > 0) {
+          setStatus(`正在读取模型历史 (${formatExact(loaded)} 条)…`, 35);
+        }
+      },
+    },
+  );
 }
 
 function getUsageBreakdown(): Promise<{ daily: unknown[]; models: unknown[] }> {
@@ -1302,7 +1783,7 @@ async function postAllBatches(
   return last;
 }
 
-async function runSync(options: { silent?: boolean } = {}): Promise<void> {
+async function runSync(options: { silent?: boolean; forceFull?: boolean } = {}): Promise<void> {
   if (disposed || syncing) return;
   const config = readValidConfig();
   if (!config) {
@@ -1316,17 +1797,57 @@ async function runSync(options: { silent?: boolean } = {}): Promise<void> {
   }
   syncing = true;
   pillBusy = !options.silent;
-  setStatus("正在读取用量汇总…");
+  setStatus("正在读取用量汇总…", 10);
   renderPill();
   try {
-    const breakdown = await getUsageBreakdown();
-    const aggregated = buildRecordsFromBreakdown(breakdown.daily, breakdown.models);
-    setStatus("正在上报 " + aggregated.length + " 条汇总记录…");
+    let aggregated: AggregatedRecord[] = [];
+    const cache = options.forceFull ? null : loadHistoryCache(config);
+    const hasCache = Boolean(cache && cache.records.length > 0 && cache.latestDate);
+    let readSucceeded = false;
+    let recordCount = 0;
+    try {
+      if (hasCache && cache) {
+        const freshRecords = await getAllUsageRecords(cache.latestDate);
+        recordCount = freshRecords.length;
+        const freshAgg = aggregateRecords(freshRecords);
+        aggregated = mergeAggregatedHistory(cache.records, freshAgg, cache.latestDate);
+      } else {
+        const records = await getAllUsageRecords();
+        recordCount = records.length;
+        if (records.length > 0) {
+          aggregated = aggregateRecords(records);
+        }
+      }
+      readSucceeded = true;
+      if (aggregated.length > 0) {
+        const latestDate = aggregated[aggregated.length - 1].date;
+        saveHistoryCache({
+          clientId: config.clientId,
+          deviceId: config.deviceId,
+          latestDate,
+          totalCount: aggregated.length,
+          records: aggregated,
+        });
+      }
+    } catch (recordErr) {
+      const message = recordErr instanceof Error ? recordErr.message : String(recordErr);
+      if (/未授权/.test(message)) throw recordErr;
+    }
+    const source = resolveUsageSource({ hasCache, readSucceeded, recordCount });
+    if (source === "cache" && cache) {
+      aggregated = cache.records.slice();
+    } else if (source === "daily") {
+      const breakdown = await getUsageBreakdown();
+      aggregated = buildRecordsFromBreakdown(breakdown.daily, breakdown.models);
+      if (aggregated.length > 0) clearHistoryCache();
+    }
+    setStatus("正在上报 " + aggregated.length + " 条模型汇总记录…", 92);
     const response = await postAllBatches(config, aggregated);
     const range = isRangeValue(response.range) ? response.range : config.range;
     const rank = normalizeRank({ ...response, range, lastError: "" });
     saveRank(rank);
-    setStatus("同步完成");
+    setStatus("同步完成", 100);
+    triggerPillTick();
     dispatchWindow(EVENTS.rankChanged);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -1415,6 +1936,9 @@ function registerMenuCommands(): void {
   GM_registerMenuCommand("打开排行榜设置", () => {
     onOpenSettingsEvent();
   });
+  GM_registerMenuCommand("重置徽标位置", () => {
+    resetPillPosition();
+  });
 }
 
 let resizeTimer: number | null = null;
@@ -1424,6 +1948,8 @@ function onWindowResize(): void {
   resizeTimer = window.setTimeout(() => {
     resizeTimer = null;
     if (disposed) return;
+    const saved = loadPosition();
+    if (saved) applyPillPosition(saved);
     renderPill();
     repositionPopover();
   }, 150);
@@ -1442,6 +1968,10 @@ function cleanup(): void {
   if (tooltipTimer !== null) {
     window.clearTimeout(tooltipTimer);
     tooltipTimer = null;
+  }
+  if (tickTimer !== null) {
+    window.clearTimeout(tickTimer);
+    tickTimer = null;
   }
   if (resizeTimer !== null) {
     window.clearTimeout(resizeTimer);
