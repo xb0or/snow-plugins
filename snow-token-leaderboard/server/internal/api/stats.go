@@ -4,7 +4,9 @@ import (
 	"log/slog"
 	"math"
 	"net/http"
+	"strings"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/kedou/snow-token-leaderboard/internal/store"
 )
 
@@ -116,5 +118,113 @@ func (s *server) handleGlobalStats(w http.ResponseWriter, r *http.Request) {
 		SuccessRate:          successRatio(stats.Requests, stats.Errors),
 		Users:                stats.Users,
 		Daily:                daily,
+	})
+}
+
+type modelStatView struct {
+	ModelName           string  `json:"modelName"`
+	TotalTokens         int64   `json:"totalTokens"`
+	InputTokens         int64   `json:"inputTokens"`
+	CacheReadTokens     int64   `json:"cacheReadTokens"`
+	CacheWriteTokens    int64   `json:"cacheWriteTokens"`
+	OutputTokens        int64   `json:"outputTokens"`
+	CacheHitRate        float64 `json:"cacheHitRate"`
+	Requests            int64   `json:"requests"`
+	Errors              int64   `json:"errors"`
+	Users               int64   `json:"users"`
+	AvgTokensPerRequest float64 `json:"avgTokensPerRequest"`
+	Share               float64 `json:"share"`
+	FirstDate           string  `json:"firstDate"`
+	LastDate            string  `json:"lastDate"`
+	ActiveDays          int64   `json:"activeDays"`
+}
+
+type modelStatsResponse struct {
+	Range       string          `json:"range"`
+	TotalTokens int64           `json:"totalTokens"`
+	TotalModels int64           `json:"totalModels"`
+	Truncated   bool            `json:"truncated"`
+	Items       []modelStatView `json:"items"`
+}
+
+type userModelsResponse struct {
+	ClientID    string          `json:"clientId"`
+	Range       string          `json:"range"`
+	TotalTokens int64           `json:"totalTokens"`
+	TotalModels int64           `json:"totalModels"`
+	Truncated   bool            `json:"truncated"`
+	Items       []modelStatView `json:"items"`
+}
+
+func buildModelViews(items []store.ModelStat, totalTokens int64) []modelStatView {
+	views := make([]modelStatView, 0, len(items))
+	for _, item := range items {
+		inputTotal := item.InputTokens + item.CacheReadTokens + item.CacheWriteTokens
+		views = append(views, modelStatView{
+			ModelName:           item.ModelName,
+			TotalTokens:         item.TotalTokens,
+			InputTokens:         item.InputTokens,
+			CacheReadTokens:     item.CacheReadTokens,
+			CacheWriteTokens:    item.CacheWriteTokens,
+			OutputTokens:        item.OutputTokens,
+			CacheHitRate:        ratio(item.CacheReadTokens, inputTotal),
+			Requests:            item.Requests,
+			Errors:              item.Errors,
+			Users:               item.Users,
+			AvgTokensPerRequest: average(item.TotalTokens, item.Requests),
+			Share:               ratio(item.TotalTokens, totalTokens),
+			FirstDate:           item.FirstDate,
+			LastDate:            item.LastDate,
+			ActiveDays:          item.ActiveDays,
+		})
+	}
+	return views
+}
+
+func (s *server) handleModelStats(w http.ResponseWriter, r *http.Request) {
+	rng := resolveRange(r.URL.Query().Get("range"))
+	if !store.IsValidRange(rng) {
+		writeError(w, http.StatusBadRequest, "invalid_range", "range 必须为 today、7d、30d 或 all")
+		return
+	}
+	res, err := s.store.ModelStats(r.Context(), rng, s.now())
+	if err != nil {
+		slog.Error("query model stats failed", "error", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "服务端内部错误")
+		return
+	}
+	writeJSON(w, http.StatusOK, modelStatsResponse{
+		Range:       rng,
+		TotalTokens: res.TotalTokens,
+		TotalModels: res.TotalModels,
+		Truncated:   res.Truncated,
+		Items:       buildModelViews(res.Items, res.TotalTokens),
+	})
+}
+
+func (s *server) handleUserModels(w http.ResponseWriter, r *http.Request) {
+	clientID := strings.TrimSpace(chi.URLParam(r, "clientId"))
+	if clientID == "" {
+		writeError(w, http.StatusBadRequest, "missing_client_id", "缺少 clientId")
+		return
+	}
+	rng := resolveRange(r.URL.Query().Get("range"))
+	if !store.IsValidRange(rng) {
+		writeError(w, http.StatusBadRequest, "invalid_range", "range 必须为 today、7d、30d 或 all")
+		return
+	}
+	res, err := s.store.UserModels(r.Context(), clientID, rng, s.now())
+	if err != nil {
+		slog.Error("query user models failed", "error", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "服务端内部错误")
+		return
+	}
+	writeJSON(w, http.StatusOK, userModelsResponse{
+		ClientID:    clientID,
+		Range:       rng,
+		TotalTokens: res.TotalTokens,
+		TotalModels: res.TotalModels,
+		Truncated:   res.Truncated,
+		Items:       buildModelViews(res.Items, res.TotalTokens),
 	})
 }

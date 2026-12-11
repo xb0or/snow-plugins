@@ -18,7 +18,7 @@
 ## 0.2 v1.3 变更
 
 - 恢复模型名维度用于「主力模型」展示：表 `usage_daily_models`，上报 records 带 `modelName`，排行榜与领奖台按区间计算最大模型。
-- 全站模型统计仍移除：无 `/api/v1/stats/models`、无前端模型统计区块。
+- 全站模型统计仍移除：无 `/api/v1/stats/models`、无前端模型统计区块（v1.5 恢复接口，见 0.4）。
 - 旧的无模型 `usage_daily` 表在启动时删除，依赖客户端全量重报重建。
 
 ## 0.3 v1.4 变更
@@ -27,6 +27,13 @@
 - 首次运行必须选择新建或绑定；账号密钥为 snow-lb:v1: + base64url(clientId:clientSecret)。
 - 新增 POST /api/v1/usage/retire，切换账号前删除本机旧设备数据。
 - 旧数据迁移为 legacy 设备，新设备首次上报时清除并按设备重建。
+
+## 0.4 v1.5 变更
+
+- 恢复 `/api/v1/stats/models` 与 `/api/v1/users/{clientId}/models`，补全模型维度对外接口；前端仍不设模型统计区块。
+- 响应返回真实窗口 `totalTokens`、`totalModels` 与 `truncated`，模型列表上限 200，`share` 以真实总量为分母。
+- `all` 与 `/stats/global` 共用 `statsBounds`，最多回看 365 天。
+
 ## 1. 调研核实的事实
 
 | 问题 | 结论 | 依据 |

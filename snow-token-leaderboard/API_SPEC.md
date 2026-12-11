@@ -264,6 +264,93 @@
 
 错误：`400 invalid_range`。
 
+## GET /api/v1/stats/models
+
+全站模型统计：按 `total_tokens` 降序返回最多 200 个模型，并给出窗口真实总量。
+
+查询参数：`range`（默认 `7d`）。
+
+```json
+{
+  "range": "7d",
+  "totalTokens": 5210300000,
+  "totalModels": 24,
+  "truncated": false,
+  "items": [
+    {
+      "modelName": "deepseek-v4.1-flash",
+      "totalTokens": 3210000000,
+      "inputTokens": 180000000,
+      "cacheReadTokens": 2500000000,
+      "cacheWriteTokens": 3200000,
+      "outputTokens": 347000000,
+      "cacheHitRate": 0.9346,
+      "requests": 30210,
+      "errors": 12,
+      "users": 9,
+      "avgTokensPerRequest": 106256.54,
+      "share": 0.6161,
+      "firstDate": "2026-12-03",
+      "lastDate": "2026-12-09",
+      "activeDays": 7
+    }
+  ]
+}
+```
+
+- `totalTokens` 为窗口内全部模型（含未进入 `items` 的模型）的总 Tokens；`items` 内 `share` 以该值为分母。
+- `totalModels` 为窗口内 `SUM(total_tokens) > 0` 的不同 `modelName` 数；`truncated = totalModels > 200`。
+- `items` 最多 200 项，按 `totalTokens` 降序、`modelName` 升序；`truncated` 为 `true` 表示仍有模型未返回。
+- `share = 模型 totalTokens / totalTokens`，分母为 0 时为 0，保留 6 位小数。
+- `avgTokensPerRequest = 模型 totalTokens / 模型 requests`，分母为 0 时为 0，保留 2 位小数。
+- `cacheHitRate = cacheReadTokens / (inputTokens + cacheReadTokens + cacheWriteTokens)`，分母为 0 时为 0，保留 6 位小数。
+- `firstDate` / `lastDate` 为该模型在窗口内的最早 / 最晚记录日；`activeDays` 为有记录的自然日数。
+- `all` 与 `/stats/global` 同口径，最多回看 365 天。
+- 窗口内无模型时返回 `200`：`items` 为空数组，`totalTokens = 0`、`totalModels = 0`、`truncated = false`。
+
+错误：`400 invalid_range`。
+
+## GET /api/v1/users/{clientId}/models
+
+单个用户的模型历史，字段与 `/stats/models` 相同，另带 `clientId`。
+
+查询参数：`range`（默认 `7d`）。
+
+```json
+{
+  "clientId": "8e2f6d0c-1b6a-4c53-9a5f-2f4f2b9c7d11",
+  "range": "7d",
+  "totalTokens": 2460000000,
+  "totalModels": 3,
+  "truncated": false,
+  "items": [
+    {
+      "modelName": "deepseek-v4.1-flash",
+      "totalTokens": 2100000000,
+      "inputTokens": 120000000,
+      "cacheReadTokens": 1650000000,
+      "cacheWriteTokens": 2100000,
+      "outputTokens": 227000000,
+      "cacheHitRate": 0.9320,
+      "requests": 20100,
+      "errors": 4,
+      "users": 1,
+      "avgTokensPerRequest": 104477.61,
+      "share": 0.8537,
+      "firstDate": "2026-12-03",
+      "lastDate": "2026-12-09",
+      "activeDays": 7
+    }
+  ]
+}
+```
+
+- 只统计该 `clientId` 的行，`totalTokens`、`totalModels`、`truncated`、`share` 等字段口径同上。
+- `users` 固定为 1；`clientId` 未注册或窗口内无数据时返回 `200` 空 `items`。
+- `clientId` 缺失或为空时返回 `400 missing_client_id`。
+
+错误：`400 missing_client_id`、`400 invalid_range`。
+
 ## GET /api/v1/health
 
 ```json

@@ -60,8 +60,14 @@ Check "global.users>0" { $global.users -gt 0 }
 Check "global.cacheHitRate 0~1" { $global.cacheHitRate -ge 0 -and $global.cacheHitRate -le 1 }
 Check "global.successRate 0~1" { $global.successRate -ge 0 -and $global.successRate -le 1 }
 
-Write-Output "== stats/models 已移除 =="
-Check "stats/models 返回 404" { (Get-Status "/api/v1/stats/models?range=7d") -eq 404 }
+Write-Output "== stats/models =="
+$models = Get-Json "/api/v1/stats/models?range=7d"
+Check "stats/models 200 与 range" { $models.range -eq "7d" }
+Check "stats/models totalTokens 为正" { $models.totalTokens -gt 0 }
+Check "stats/models totalModels 字段" { $models.totalModels -ge 1 }
+Check "stats/models items 非空数组" { $null -ne $models.items -and @($models.items).Count -ge 1 }
+Check "stats/models items 含 users" { $models.items[0].PSObject.Properties.Name -contains "users" }
+Check "stats/models truncated 字段" { $models.PSObject.Properties.Name -contains "truncated" }
 
 Write-Output "== leaderboard =="
 $board = Get-Json "/api/v1/leaderboard?range=7d&sortBy=total_tokens&page=1&pageSize=50"
@@ -74,6 +80,11 @@ $sorted = Get-Json "/api/v1/leaderboard?range=7d&sortBy=requests&page=1&pageSize
 Check "sortBy=requests 降序" { $sorted.items[0].requests -ge $sorted.items[1].requests }
 $search = Get-Json ("/api/v1/leaderboard?range=7d&search=" + [uri]::EscapeDataString($board.items[0].displayName))
 Check "search 命中" { $search.items.Count -ge 1 }
+
+Write-Output "== users/{clientId}/models =="
+$userModels = Get-Json ("/api/v1/users/" + $board.items[0].clientId + "/models?range=7d")
+Check "users/{clientId}/models 200" { $userModels.range -eq "7d" -and @($userModels.items).Count -ge 1 }
+Check "users/{clientId}/models users=1" { $userModels.items[0].users -eq 1 }
 
 Write-Output "== report 幂等 =="
 $clientId = "verify-client-0001"

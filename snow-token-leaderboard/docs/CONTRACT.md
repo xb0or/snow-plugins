@@ -2,6 +2,12 @@
 
 本文件是并行实现的唯一事实源。前端、后端、脚本在命名、字段、路径、口径上不得自行发挥。
 
+## 0.5 v1.5 变更
+
+- 恢复 `/api/v1/stats/models` 与 `/api/v1/users/{clientId}/models`，全站模型统计与单用户模型历史回归；前端仍不设模型统计区块。
+- 两个接口按 `total_tokens` 降序最多返回 200 个模型；响应同时给出窗口真实 `totalTokens`、`totalModels` 与 `truncated`，`share` 分母使用真实窗口总量，超过 200 个模型时 `truncated = true`。
+- `all` 区间与 `/stats/global` 共用 `statsBounds`，最多回看 365 天。
+
 ## 0.1 v1.1 变更
 
 - 交付物只有客户端脚本 `plugin/snow-token-leaderboard.user.js`；不再有 `plugin.json`、面板入口、`style.css`、`locales`。
@@ -20,7 +26,7 @@
 ## 0.3 v1.3 变更
 
 - 恢复模型名收集：表为 `usage_daily_models(client_id, date, model_name)`，上报 records 带 `modelName`，排行榜与领奖台展示主力模型（窗口内总 Tokens 最大的模型）。
-- 仍不提供全站模型统计：`/api/v1/stats/models` 保持 404，前端无模型统计区块。
+- 仍不提供全站模型统计：`/api/v1/stats/models` 保持 404，前端无模型统计区块（v1.5 恢复接口，见 0.5）。
 - 启动时若存在无模型数据的 `usage_daily`，直接删除；客户端全量重报后按模型重建。
 - 同一请求内同日同模型的多行先求和再覆盖。
 

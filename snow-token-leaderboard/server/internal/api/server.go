@@ -58,6 +58,8 @@ func NewRouter(opts Options) http.Handler {
 		r.Get("/usage/rank", instance.handleRank)
 		r.Get("/leaderboard", instance.handleLeaderboard)
 		r.Get("/stats/global", instance.handleGlobalStats)
+		r.Get("/stats/models", instance.handleModelStats)
+		r.Get("/users/{clientId}/models", instance.handleUserModels)
 	})
 	router.NotFound(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/api/") {
