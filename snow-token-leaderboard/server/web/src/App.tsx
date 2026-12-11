@@ -1,23 +1,61 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { GlobalStats, LeaderboardItem, LeaderboardResponse, Range, RankResponse, SortBy } from './types';
-import { describeError, fetchGlobalStats, fetchLeaderboard, fetchRank, isAbortError } from './lib/api';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type {
+  GlobalStats,
+  LeaderboardItem,
+  LeaderboardResponse,
+  ModelStatItem,
+  Range,
+  RankResponse,
+  SortBy
+} from './types';
+import {
+  describeError,
+  fetchGlobalStats,
+  fetchLeaderboard,
+  fetchModelStats,
+  fetchRank,
+  isAbortError
+} from './lib/api';
 import { PAGE_SIZE, SEARCH_DEBOUNCE_MS } from './lib/constants';
+import { toNumber } from './lib/format';
 import { useDebouncedValue } from './hooks/useDebouncedValue';
+import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { useTheme } from './hooks/useTheme';
-import { TopNav } from './components/TopNav';
+import { useUiPreferences } from './hooks/useUiPreferences';
+import { AmbientBackground } from './components/AmbientBackground';
+import { TopNav, type ActiveTab } from './components/TopNav';
 import { ErrorBar } from './components/ui';
 import { KpiCards } from './components/KpiCards';
+import { MyRankBanner } from './components/MyRankBanner';
 import { Podium } from './components/Podium';
 import { LeaderboardTable } from './components/LeaderboardTable';
 import { TrendChart } from './components/TrendChart';
+import { ModelSharePanel } from './components/ModelSharePanel';
+import { ModelHistorySection } from './components/ModelHistorySection';
+import { UserDetailDrawer } from './components/UserDetailDrawer';
 
 export default function App() {
-  const { mode, resolved, cycleTheme } = useTheme();
+  const { mode, resolved, setTheme, cycleTheme } = useTheme();
+  const {
+    preset,
+    setPreset,
+    density,
+    setDensity,
+    chartType,
+    setChartType,
+    chartMetric,
+    setChartMetric,
+    motionLevel,
+    setMotionLevel,
+    resetPreferences
+  } = useUiPreferences();
+
   const me = useMemo(() => {
     const value = new URLSearchParams(window.location.search).get('me');
     return typeof value === 'string' && value.trim().length > 0 ? value.trim() : null;
   }, []);
 
+  const [activeTab, setActiveTab] = useState<ActiveTab>('leaderboard');
   const [range, setRange] = useState<Range>('7d');
   const [sortBy, setSortBy] = useState<SortBy>('total_tokens');
   const [searchInput, setSearchInput] = useState('');
@@ -25,22 +63,29 @@ export default function App() {
   const [page, setPage] = useState(1);
   const [excludeCache, setExcludeCache] = useState(false);
   const [refreshToken, setRefreshToken] = useState(0);
+  const [selectedUser, setSelectedUser] = useState<LeaderboardItem | null>(null);
 
   const [globalStats, setGlobalStats] = useState<GlobalStats | null>(null);
+  const [modelStats, setModelStats] = useState<ModelStatItem[]>([]);
+  const [modelTotalTokens, setModelTotalTokens] = useState(0);
   const [topItems, setTopItems] = useState<LeaderboardItem[]>([]);
   const [board, setBoard] = useState<LeaderboardResponse | null>(null);
   const [myRank, setMyRank] = useState<RankResponse | null>(null);
   const [statsLoading, setStatsLoading] = useState(true);
+  const [modelStatsDegraded, setModelStatsDegraded] = useState(false);
   const [boardLoading, setBoardLoading] = useState(true);
   const [meLoading, setMeLoading] = useState(false);
   const [statsError, setStatsError] = useState('');
   const [boardError, setBoardError] = useState('');
+
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
     let cancelled = false;
     setStatsLoading(true);
     setStatsError('');
+    setModelStatsDegraded(false);
     if (me) {
       setMyRank(null);
       setMeLoading(true);
@@ -54,7 +99,22 @@ export default function App() {
       }),
       fetchLeaderboard({ range, sortBy: 'total_tokens', page: 1, pageSize: 3 }, controller.signal).then((data) => {
         if (!cancelled) setTopItems(Array.isArray(data.items) ? data.items : []);
-      })
+      }),
+      fetchModelStats(range, controller.signal)
+        .then((data) => {
+          if (!cancelled) {
+            setModelStats(Array.isArray(data.items) ? data.items : []);
+            setModelTotalTokens(toNumber(data.totalTokens));
+            setModelStatsDegraded(false);
+          }
+        })
+        .catch((error: unknown) => {
+          if (!cancelled && !isAbortError(error)) {
+            setModelStats([]);
+            setModelTotalTokens(0);
+            setModelStatsDegraded(true);
+          }
+        })
     ];
 
     if (me) {
@@ -139,13 +199,95 @@ export default function App() {
     setExcludeCache((value) => !value);
   }, []);
 
+  const focusSearch = useCallback(() => {
+    searchInputRef.current?.focus();
+    searchInputRef.current?.select();
+  }, []);
+
+  const handleEscape = useCallback(() => {
+    setSelectedUser(null);
+  }, []);
+
+  useKeyboardShortcuts({
+    onFocusSearch: focusSearch,
+    onRangeChange: handleRangeChange,
+    onCycleTheme: cycleTheme,
+    onRefresh: handleRefresh,
+    onEscape: handleEscape
+  });
+
   const refreshing = statsLoading || boardLoading;
   const errorMessage = Array.from(new Set([statsError, boardError].filter((message) => message.length > 0))).join('；');
   const daily = globalStats?.daily ?? [];
+  const maxTokensReference = toNumber(topItems[0]?.totalTokens);
+
+  const myRankValue = toNumber(myRank?.rank);
+  const myTotalUsers = toNumber(myRank?.totalUsers);
+  const meHasData = Boolean(myRank) && myRankValue >= 1 && myRankValue <= myTotalUsers;
+  const locatePage = myRankValue > 0 ? Math.ceil(myRankValue / PAGE_SIZE) : 1;
+  const canLocate = meHasData && sortBy === 'total_tokens' && searchInput.trim().length === 0 && locatePage !== page;
+
+  const podiumSection = (
+    <div>
+      {statsLoading || topItems.length > 0 ? (
+        <div className="mb-2 flex items-baseline justify-between gap-2">
+          <div className="flex items-baseline gap-2">
+            <h2 className="text-sm font-semibold text-ink">领奖台</h2>
+            <span className="text-xs text-muted">按总 Tokens 排名</span>
+          </div>
+          <span className="hidden text-[11px] text-muted sm:inline">点击卡片或列表行查看历史模型明细</span>
+        </div>
+      ) : null}
+      <Podium
+        items={topItems}
+        loading={statsLoading}
+        preset={preset}
+        me={me}
+        onSelectUser={setSelectedUser}
+      />
+    </div>
+  );
+
+  const tableSection = (
+    <LeaderboardTable
+      board={board}
+      loading={boardLoading}
+      range={range}
+      sortBy={sortBy}
+      onSortBy={handleSortBy}
+      searchInput={searchInput}
+      onSearchInput={handleSearchInput}
+      page={page}
+      onPageChange={handlePageChange}
+      me={me}
+      preset={preset}
+      density={density}
+      onDensityChange={setDensity}
+      onSelectUser={setSelectedUser}
+      searchInputRef={searchInputRef}
+      maxTokensReference={maxTokensReference}
+    />
+  );
+
+  const myRankBanner = (
+    <MyRankBanner
+      me={me}
+      myRank={myRank}
+      meLoading={meLoading}
+      canLocate={canLocate}
+      onLocate={() => handlePageChange(locatePage)}
+      preset={preset}
+    />
+  );
 
   return (
-    <div className="min-h-screen bg-page">
+    <div className="relative isolate min-h-screen">
+      <AmbientBackground preset={preset} theme={resolved} motionLevel={motionLevel} />
+
       <TopNav
+        activeTab={activeTab}
+        onTabChange={setActiveTab}
+        modelCount={modelStats.length}
         range={range}
         onRangeChange={handleRangeChange}
         onRefresh={handleRefresh}
@@ -153,53 +295,171 @@ export default function App() {
         themeMode={mode}
         resolvedTheme={resolved}
         onCycleTheme={cycleTheme}
+        onThemeChange={setTheme}
+        preset={preset}
+        onPresetChange={setPreset}
+        density={density}
+        onDensityChange={setDensity}
+        motionLevel={motionLevel}
+        onMotionLevelChange={setMotionLevel}
+        chartType={chartType}
+        onChartTypeChange={setChartType}
+        chartMetric={chartMetric}
+        onChartMetricChange={setChartMetric}
+        onResetPreferences={resetPreferences}
       />
-      <main className="mx-auto flex max-w-[1240px] flex-col gap-4 px-4 pb-10 pt-4 sm:gap-5 sm:px-6 sm:pt-5">
+
+      <main
+        key={`${activeTab}-${preset}`}
+        className="panel-enter relative z-10 mx-auto flex max-w-[1240px] flex-col gap-4 px-4 pb-10 pt-4 sm:gap-5 sm:px-6 sm:pt-5"
+      >
         {errorMessage.length > 0 ? (
           <ErrorBar message={errorMessage} onRetry={handleRefresh} retrying={refreshing} />
         ) : null}
 
-        <KpiCards stats={globalStats} loading={statsLoading} />
-
-        <div>
-          {statsLoading || topItems.length > 0 ? (
-            <div className="mb-2 flex items-baseline gap-2">
-              <h2 className="text-sm font-semibold text-ink">领奖台</h2>
-              <span className="text-xs text-muted">按总 Tokens 排名</span>
+        {activeTab === 'models' ? (
+          <>
+            <KpiCards
+              stats={globalStats}
+              loading={statsLoading}
+              preset={preset}
+              animateNumbers={motionLevel !== 'off'}
+            />
+            <ModelHistorySection
+              items={modelStats}
+              totalTokens={modelTotalTokens}
+              loading={statsLoading}
+              range={range}
+              density={density}
+            />
+            <TrendChart
+              daily={daily}
+              excludeCache={excludeCache}
+              onToggleExclude={toggleExcludeCache}
+              theme={resolved}
+              preset={preset}
+              chartType={chartType}
+              onChartTypeChange={setChartType}
+              chartMetric={chartMetric}
+              onChartMetricChange={setChartMetric}
+              loading={statsLoading}
+            />
+          </>
+        ) : preset === 'cyber' ? (
+          <>
+            {myRankBanner}
+            <KpiCards
+              stats={globalStats}
+              loading={statsLoading}
+              preset={preset}
+              animateNumbers={motionLevel !== 'off'}
+            />
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+              <div className="lg:col-span-8">
+                <TrendChart
+                  daily={daily}
+                  excludeCache={excludeCache}
+                  onToggleExclude={toggleExcludeCache}
+                  theme={resolved}
+                  preset={preset}
+                  chartType={chartType}
+                  onChartTypeChange={setChartType}
+                  chartMetric={chartMetric}
+                  onChartMetricChange={setChartMetric}
+                  loading={statsLoading}
+                  compact
+                />
+              </div>
+              <div className="lg:col-span-4">
+                <ModelSharePanel
+                  items={board?.items ?? topItems}
+                  modelStats={modelStats}
+                  loading={boardLoading && statsLoading}
+                  theme={resolved}
+                  preset={preset}
+                  degraded={modelStatsDegraded}
+                  onViewAll={() => setActiveTab('models')}
+                />
+              </div>
             </div>
-          ) : null}
-          <Podium items={topItems} loading={statsLoading} />
-          <LeaderboardTable
-            board={board}
-            loading={boardLoading}
-            range={range}
-            sortBy={sortBy}
-            onSortBy={handleSortBy}
-            searchInput={searchInput}
-            onSearchInput={handleSearchInput}
-            page={page}
-            onPageChange={handlePageChange}
-            me={me}
-            myRank={myRank}
-            meLoading={meLoading}
-          />
-        </div>
-
-        <TrendChart
-          daily={daily}
-          excludeCache={excludeCache}
-          onToggleExclude={toggleExcludeCache}
-          theme={resolved}
-          loading={statsLoading}
-        />
+            {podiumSection}
+            {tableSection}
+          </>
+        ) : preset === 'snow' ? (
+          <>
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+              <div className="lg:col-span-5">
+                <KpiCards
+                  stats={globalStats}
+                  loading={statsLoading}
+                  preset={preset}
+                  animateNumbers={motionLevel !== 'off'}
+                />
+              </div>
+              <div className="lg:col-span-7">
+                <TrendChart
+                  daily={daily}
+                  excludeCache={excludeCache}
+                  onToggleExclude={toggleExcludeCache}
+                  theme={resolved}
+                  preset={preset}
+                  chartType={chartType}
+                  onChartTypeChange={setChartType}
+                  chartMetric={chartMetric}
+                  onChartMetricChange={setChartMetric}
+                  loading={statsLoading}
+                  compact
+                />
+              </div>
+            </div>
+            {myRankBanner}
+            {podiumSection}
+            {tableSection}
+          </>
+        ) : (
+          <>
+            <KpiCards
+              stats={globalStats}
+              loading={statsLoading}
+              preset={preset}
+              animateNumbers={motionLevel !== 'off'}
+            />
+            {myRankBanner}
+            <div>
+              {podiumSection}
+              {tableSection}
+            </div>
+            <TrendChart
+              daily={daily}
+              excludeCache={excludeCache}
+              onToggleExclude={toggleExcludeCache}
+              theme={resolved}
+              preset={preset}
+              chartType={chartType}
+              onChartTypeChange={setChartType}
+              chartMetric={chartMetric}
+              onChartMetricChange={setChartMetric}
+              loading={statsLoading}
+            />
+          </>
+        )}
 
         <footer className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-muted">
           <span>数据来自 Snow App 客户端上报，按服务端口径聚合，仅含用量数值</span>
-          <span className="tabular-nums">
+          <span className="font-mono tabular-nums">
             {globalStats ? `区间 ${globalStats.firstDate} 至 ${globalStats.lastDate}` : ''}
           </span>
         </footer>
       </main>
+
+      <UserDetailDrawer
+        user={selectedUser}
+        range={range}
+        isMe={Boolean(me) && selectedUser?.clientId === me}
+        onClose={() => setSelectedUser(null)}
+        theme={resolved}
+        preset={preset}
+      />
     </div>
   );
 }

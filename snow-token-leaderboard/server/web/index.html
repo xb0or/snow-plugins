@@ -1,28 +1,62 @@
 <!doctype html>
-<html lang="zh-CN" class="light">
+<html lang="zh-CN" class="light" data-style="linear">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" content="#f7f8f9" />
+    <meta name="theme-color" content="#fafafa" />
     <meta name="description" content="Snow App 全站 Token 用量与模型排行榜" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      rel="icon"
-      type="image/svg+xml"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2310b981'/%3E%3Ctext x='16' y='23' font-size='19' font-weight='700' text-anchor='middle' fill='white' font-family='Arial,Helvetica,sans-serif'%3ES%3C/text%3E%3C/svg%3E"
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
     />
+    <link rel="icon" type="image/svg+xml" href="/snow-icon.svg" />
+    <link rel="apple-touch-icon" href="/snow-icon.png" />
     <title>Snow Token 排行榜</title>
     <script>
       (function () {
         var mode = 'system';
+        var style = 'linear';
+        var validStyles = { linear: true, cyber: true, snow: true, terminal: true };
         try {
-          var stored = localStorage.getItem('snow.token-leaderboard.theme.v1');
-          if (stored === 'light' || stored === 'dark' || stored === 'system') mode = stored;
-        } catch (error) {}
+          var params = new URLSearchParams(window.location.search);
+          var urlTheme = params.get('theme');
+          if (urlTheme === 'light' || urlTheme === 'dark' || urlTheme === 'system') {
+            mode = urlTheme;
+          } else {
+            var stored = localStorage.getItem('snow.token-leaderboard.theme.v1');
+            if (stored === 'light' || stored === 'dark' || stored === 'system') mode = stored;
+          }
+          var urlStyle = params.get('style');
+          if (urlStyle && validStyles[urlStyle]) {
+            style = urlStyle;
+          } else {
+            var storedStyle = localStorage.getItem('snow.token-leaderboard.ui-style.v1');
+            if (storedStyle && validStyles[storedStyle]) style = storedStyle;
+          }
+          var motion = 'rich';
+          var storedMotion = localStorage.getItem('snow.token-leaderboard.motion-level.v1');
+          if (storedMotion === 'rich' || storedMotion === 'subtle' || storedMotion === 'off') {
+            motion = storedMotion;
+          } else {
+            var storedBg = localStorage.getItem('snow.token-leaderboard.animated-bg.v1');
+            if (storedBg === 'false') motion = 'off';
+          }
+          var bgState = motion === 'off' ? 'off' : 'on';
+        } catch (error) {
+          var motion = 'rich';
+          var bgState = 'on';
+        }
         var dark = mode === 'dark' || (mode === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-        document.documentElement.classList.toggle('dark', dark);
-        document.documentElement.classList.toggle('light', !dark);
-        document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+        var root = document.documentElement;
+        root.classList.toggle('dark', dark);
+        root.classList.toggle('light', !dark);
+        root.style.colorScheme = dark ? 'dark' : 'light';
+        root.dataset.style = style;
+        root.dataset.motion = motion;
+        root.dataset.animatedBg = bgState;
       })();
     </script>
   </head>

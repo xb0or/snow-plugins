@@ -3,11 +3,13 @@ import type {
   GlobalStats,
   HealthResponse,
   LeaderboardResponse,
+  ModelStatsResponse,
   Range,
   RankResponse,
   ReportRequest,
   ReportResponse,
-  SortBy
+  SortBy,
+  UserModelsResponse
 } from '../types';
 
 const RAW_BASE = import.meta.env.VITE_API_BASE ?? '';
@@ -56,6 +58,21 @@ export function describeError(error: unknown): string {
 
 export function fetchGlobalStats(range: Range, signal?: AbortSignal): Promise<GlobalStats> {
   return requestJson<GlobalStats>(`/stats/global?range=${encodeURIComponent(range)}`, signal);
+}
+
+export function fetchModelStats(range: Range, signal?: AbortSignal): Promise<ModelStatsResponse> {
+  return requestJson<ModelStatsResponse>(`/stats/models?range=${encodeURIComponent(range)}`, signal);
+}
+
+export function fetchUserModels(
+  clientId: string,
+  range: Range,
+  signal?: AbortSignal
+): Promise<UserModelsResponse> {
+  return requestJson<UserModelsResponse>(
+    `/users/${encodeURIComponent(clientId)}/models?range=${encodeURIComponent(range)}`,
+    signal
+  );
 }
 
 export function fetchLeaderboard(

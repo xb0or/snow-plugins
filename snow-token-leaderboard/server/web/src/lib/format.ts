@@ -24,7 +24,7 @@ export function formatPercent(value: number | null | undefined, digits = 2): str
 }
 
 export function formatRank(rank: number | null | undefined): string {
-  return `#${Math.max(1, Math.round(toNumber(rank)))}`;
+  return String(Math.max(1, Math.round(toNumber(rank))));
 }
 
 export function formatDateLabel(date: string | null | undefined): string {

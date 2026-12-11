@@ -41,12 +41,13 @@ const DATES = Array.from({ length: 30 }, (_, index) => formatDate(addDays(TODAY,
 
 const MODEL_POOL = [
   'deepseek-v4.1-flash',
+  'openrouter/deepseek-r1:free',
   'claude-sonnet-4.5',
   'gpt-5.1-codex',
   'gemini-3-pro',
   'qwen3-max',
   'kimi-k2-thinking',
-  'glm-5',
+  'z-ai/glm-5',
   'grok-4-fast'
 ];
 
@@ -226,24 +227,85 @@ function computeGlobal(range) {
 function computeModels(range) {
   const data = aggregate(range);
   if (!data) return null;
-  const { totals, byModel, modelUsers } = data;
+  const { dates, totals, byModel, modelUsers } = data;
+  const dateSet = new Set(dates);
+  const modelDates = new Map();
+  for (const row of ROWS) {
+    if (!dateSet.has(row.date)) continue;
+    if (!modelDates.has(row.modelName)) modelDates.set(row.modelName, new Set());
+    modelDates.get(row.modelName).add(row.date);
+  }
   const items = [...byModel.entries()]
-    .map(([modelName, value]) => ({
-      modelName,
-      totalTokens: value.totalTokens,
-      inputTokens: value.inputTokens,
-      cacheReadTokens: value.cacheReadTokens,
-      cacheWriteTokens: value.cacheWriteTokens,
-      outputTokens: value.outputTokens,
-      requests: value.requests,
-      errors: value.errors,
-      users: modelUsers.get(modelName)?.size ?? 0,
-      avgTokensPerRequest: value.requests > 0 ? value.totalTokens / value.requests : 0,
-      share: totals.totalTokens > 0 ? value.totalTokens / totals.totalTokens : 0
-    }))
+    .map(([modelName, value]) => {
+      const inputTotal = value.inputTokens + value.cacheReadTokens + value.cacheWriteTokens;
+      const activeDates = [...(modelDates.get(modelName) ?? [])].sort();
+      return {
+        modelName,
+        totalTokens: value.totalTokens,
+        inputTokens: value.inputTokens,
+        cacheReadTokens: value.cacheReadTokens,
+        cacheWriteTokens: value.cacheWriteTokens,
+        outputTokens: value.outputTokens,
+        cacheHitRate: inputTotal > 0 ? value.cacheReadTokens / inputTotal : 0,
+        requests: value.requests,
+        errors: value.errors,
+        users: modelUsers.get(modelName)?.size ?? 0,
+        avgTokensPerRequest: value.requests > 0 ? value.totalTokens / value.requests : 0,
+        share: totals.totalTokens > 0 ? value.totalTokens / totals.totalTokens : 0,
+        firstDate: activeDates[0] ?? '',
+        lastDate: activeDates[activeDates.length - 1] ?? '',
+        activeDays: activeDates.length
+      };
+    })
     .sort((left, right) => right.totalTokens - left.totalTokens)
-    .slice(0, 100);
-  return { range, items };
+    .slice(0, 200);
+  return { range, totalTokens: totals.totalTokens, items };
+}
+
+function computeUserModels(clientId, range) {
+  const dates = rangeDates(range);
+  if (!dates) return null;
+  const dateSet = new Set(dates);
+  const byModel = new Map();
+  const modelDates = new Map();
+  let grandTotal = 0;
+
+  for (const row of ROWS) {
+    if (row.clientId !== clientId || !dateSet.has(row.date)) continue;
+    grandTotal += row.totalTokens;
+    if (!byModel.has(row.modelName)) {
+      byModel.set(row.modelName, emptyTotals());
+      modelDates.set(row.modelName, new Set());
+    }
+    addRow(byModel.get(row.modelName), row);
+    modelDates.get(row.modelName).add(row.date);
+  }
+
+  const items = [...byModel.entries()]
+    .map(([modelName, value]) => {
+      const inputTotal = value.inputTokens + value.cacheReadTokens + value.cacheWriteTokens;
+      const activeDates = [...(modelDates.get(modelName) ?? [])].sort();
+      return {
+        modelName,
+        totalTokens: value.totalTokens,
+        inputTokens: value.inputTokens,
+        cacheReadTokens: value.cacheReadTokens,
+        cacheWriteTokens: value.cacheWriteTokens,
+        outputTokens: value.outputTokens,
+        cacheHitRate: inputTotal > 0 ? value.cacheReadTokens / inputTotal : 0,
+        requests: value.requests,
+        errors: value.errors,
+        users: 1,
+        avgTokensPerRequest: value.requests > 0 ? value.totalTokens / value.requests : 0,
+        share: grandTotal > 0 ? value.totalTokens / grandTotal : 0,
+        firstDate: activeDates[0] ?? '',
+        lastDate: activeDates[activeDates.length - 1] ?? '',
+        activeDays: activeDates.length
+      };
+    })
+    .sort((left, right) => right.totalTokens - left.totalTokens);
+
+  return { clientId, range, totalTokens: grandTotal, items };
 }
 
 function compareNames(left, right) {
@@ -456,6 +518,26 @@ const server = http.createServer(async (request, response) => {
       return;
     }
     const payload = computeModels(range);
+    if (!payload) {
+      sendError(response, 400, 'invalid_range', 'range 必须是 today、7d、30d 或 all');
+      return;
+    }
+    sendJson(response, 200, payload);
+    return;
+  }
+
+  const userModelsMatch = path.match(/^\/api\/v1\/users\/([^/]+)\/models$/);
+  if (userModelsMatch && request.method === 'GET') {
+    if (rangeDayCount(range) === 0) {
+      sendError(response, 400, 'invalid_range', 'range 必须是 today、7d、30d 或 all');
+      return;
+    }
+    const clientId = decodeURIComponent(userModelsMatch[1]).trim();
+    if (!clientId) {
+      sendError(response, 400, 'missing_client_id', '缺少 clientId');
+      return;
+    }
+    const payload = computeUserModels(clientId, range);
     if (!payload) {
       sendError(response, 400, 'invalid_range', 'range 必须是 today、7d、30d 或 all');
       return;

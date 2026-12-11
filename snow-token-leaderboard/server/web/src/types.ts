@@ -108,3 +108,34 @@ export interface ApiError {
   error: string;
   message: string;
 }
+
+export interface ModelStatItem {
+  modelName: string;
+  totalTokens: number;
+  inputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+  outputTokens: number;
+  cacheHitRate: number;
+  requests: number;
+  errors: number;
+  users: number;
+  avgTokensPerRequest: number;
+  share: number;
+  firstDate: string;
+  lastDate: string;
+  activeDays: number;
+}
+
+export interface ModelStatsResponse {
+  range: Range;
+  totalTokens: number;
+  items: ModelStatItem[];
+}
+
+export interface UserModelsResponse {
+  clientId: string;
+  range: Range;
+  totalTokens: number;
+  items: ModelStatItem[];
+}

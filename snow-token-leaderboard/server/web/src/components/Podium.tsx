@@ -1,15 +1,49 @@
-import { Crown } from 'lucide-react';
+import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
+import { Crown, Medal } from 'lucide-react';
 import type { LeaderboardItem } from '../types';
+import type { StylePreset } from '../hooks/useUiPreferences';
 import { avatarColor, avatarInitial } from '../lib/avatar';
-import { formatExact, formatRank, formatTokens } from '../lib/format';
+import { formatExact, formatPercent, formatRank, formatTokens } from '../lib/format';
+import { ModelBadge } from './ModelBadge';
 import { Skeleton } from './ui';
 
 interface PodiumProps {
   items: LeaderboardItem[];
   loading: boolean;
+  preset: StylePreset;
+  me: string | null;
+  onSelectUser: (item: LeaderboardItem) => void;
 }
 
-export function Podium({ items, loading }: PodiumProps) {
+function handleSpotMove(event: ReactPointerEvent<HTMLElement>) {
+  const rect = event.currentTarget.getBoundingClientRect();
+  event.currentTarget.style.setProperty('--spot-x', `${event.clientX - rect.left}px`);
+  event.currentTarget.style.setProperty('--spot-y', `${event.clientY - rect.top}px`);
+}
+
+function getTierStyles(rank: number, preset: StylePreset) {
+  if (rank === 1) {
+    return {
+      badgeClass: 'bg-gold/15 text-gold border-gold/30',
+      cardClass:
+        preset === 'cyber'
+          ? 'border-gold/50 bg-gradient-to-b from-gold/[0.12] to-card sm:pb-6'
+          : 'border-gold/45 bg-gold/[0.06] sm:pb-6'
+    };
+  }
+  if (rank === 2) {
+    return {
+      badgeClass: 'bg-silver/15 text-silver border-silver/30',
+      cardClass: preset === 'cyber' ? 'border-silver/40 bg-card/90' : 'border-line bg-card'
+    };
+  }
+  return {
+    badgeClass: 'bg-bronze/15 text-bronze border-bronze/30',
+    cardClass: preset === 'cyber' ? 'border-bronze/40 bg-card/90' : 'border-line bg-card'
+  };
+}
+
+export function Podium({ items, loading, preset, me, onSelectUser }: PodiumProps) {
   if (loading && items.length === 0) {
     return (
       <div className="mb-4 grid grid-cols-3 items-end gap-2 sm:gap-4">
@@ -26,29 +60,84 @@ export function Podium({ items, loading }: PodiumProps) {
 
   if (items.length === 0) return null;
 
-  const order = [1, 0, 2];
+  const order = preset === 'terminal' ? [0, 1, 2] : [1, 0, 2];
   const entries = order.map((position) => items[position]).filter((item): item is LeaderboardItem => Boolean(item));
+  const topTokens = Math.max(items[0]?.totalTokens ?? 0, 1);
+
+  if (preset === 'terminal') {
+    return (
+      <div className="mb-4 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+        {entries.map((item) => {
+          const isMe = Boolean(me) && item.clientId === me;
+          return (
+            <button
+              key={item.clientId}
+              type="button"
+              onClick={() => onSelectUser(item)}
+              className={`card card-interactive flex min-w-0 flex-col gap-2 p-3.5 text-left font-mono transition-colors hover:border-accent/60 ${
+                item.rank === 1 ? 'border-accent/50 bg-accent/[0.05]' : ''
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-accent">TOP {formatRank(item.rank)}</span>
+                <div className="flex items-center gap-1.5">
+                  {isMe ? (
+                    <span className="rounded bg-accent/15 px-1.5 py-0.5 text-[10px] font-medium text-accent">我</span>
+                  ) : null}
+                  <span className="text-[11px] text-muted tabular-nums">
+                    HIT {formatPercent(item.cacheHitRate, 1)}
+                  </span>
+                </div>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="truncate text-sm font-semibold text-ink">{item.displayName || '未命名用户'}</span>
+                <span className="shrink-0 text-sm font-bold text-ink tabular-nums">
+                  {formatTokens(item.totalTokens)}
+                </span>
+              </div>
+              <ModelBadge model={item.topModel} variant="plain" />
+            </button>
+          );
+        })}
+      </div>
+    );
+  }
 
   return (
     <div className="mb-4 grid grid-cols-3 items-end gap-2 sm:gap-4">
-      {entries.map((item) => {
+      {entries.map((item, idx) => {
         const isFirst = item.rank === 1;
+        const isMe = Boolean(me) && item.clientId === me;
+        const tier = getTierStyles(item.rank, preset);
+        const sharePct = Math.min(100, Math.round((item.totalTokens / topTokens) * 100));
+
         return (
-          <article
+          <button
             key={item.clientId}
-            className={`flex min-w-0 flex-col items-center rounded-xl border px-2 pb-4 text-center sm:px-3 ${
-              isFirst
-                ? 'border-accent/50 bg-accent/[0.07] pt-4 shadow-card sm:pb-6'
-                : 'border-line bg-card pt-4 shadow-card'
-            }`}
+            type="button"
+            onClick={() => onSelectUser(item)}
+            onPointerMove={handleSpotMove}
+            title="点击查看用量详情"
+            style={{ '--stagger': idx } as CSSProperties}
+            className={`card card-interactive spotlight-card card-rise flex min-w-0 flex-col items-center px-2 pb-4 pt-4 text-center sm:px-3 ${
+              isFirst ? 'beam-card champion-glow' : ''
+            } ${tier.cardClass}`}
           >
-            {isFirst ? (
-              <Crown size={18} className="mb-1 text-accent" aria-hidden="true" />
-            ) : (
-              <span className="mb-1 text-[11px] font-medium text-muted tabular-nums">{formatRank(item.rank)}</span>
-            )}
+            <div className="mb-2 flex items-center gap-1">
+              {isFirst ? (
+                <Crown size={15} className="crown-float text-gold" aria-hidden="true" />
+              ) : (
+                <Medal size={13} className={item.rank === 2 ? 'text-silver' : 'text-bronze'} aria-hidden="true" />
+              )}
+              <span
+                className={`rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums ${tier.badgeClass}`}
+              >
+                TOP {formatRank(item.rank)}
+              </span>
+            </div>
+
             <span
-              className={`flex items-center justify-center rounded-full font-semibold text-white ${
+              className={`flex items-center justify-center rounded-full font-semibold text-white ring-2 ring-card ${
                 isFirst ? 'h-14 w-14 text-lg' : 'h-11 w-11 text-base'
               }`}
               style={{ backgroundColor: avatarColor(item.clientId || item.displayName) }}
@@ -56,21 +145,38 @@ export function Podium({ items, loading }: PodiumProps) {
             >
               {avatarInitial(item.displayName)}
             </span>
-            <p className="mt-2 w-full truncate text-sm font-medium text-ink" title={item.displayName}>
-              {item.displayName || '未命名用户'}
-            </p>
+
+            <div className="mt-2 flex w-full items-center justify-center gap-1">
+              <p className="truncate text-sm font-semibold text-ink" title={item.displayName}>
+                {item.displayName || '未命名用户'}
+              </p>
+              {isMe ? (
+                <span className="shrink-0 rounded bg-accent/15 px-1.5 py-0.5 text-[10px] font-medium text-accent">
+                  我
+                </span>
+              ) : null}
+            </div>
+
             <p
-              className={`mt-0.5 w-full truncate font-semibold text-ink tabular-nums ${
+              className={`mt-0.5 w-full truncate font-mono font-semibold text-ink tabular-nums ${
                 isFirst ? 'text-base' : 'text-sm'
               }`}
               title={`${formatExact(item.totalTokens)} Tokens`}
             >
               {formatTokens(item.totalTokens)}
             </p>
-            <p className="mt-1 w-full truncate text-[11px] text-muted" title={item.topModel || '暂无模型'}>
-              {item.topModel || '暂无模型'}
-            </p>
-          </article>
+
+            <div className="bar-shimmer mt-2 hidden w-4/5 overflow-hidden rounded-full bg-panel sm:block">
+              <div
+                className={`h-1 rounded-full ${isFirst ? 'bg-gold' : 'bg-accent/70'}`}
+                style={{ width: `${sharePct}%` }}
+              />
+            </div>
+
+            <div className="mt-2 flex max-w-full justify-center">
+              <ModelBadge model={item.topModel} />
+            </div>
+          </button>
         );
       })}
     </div>
