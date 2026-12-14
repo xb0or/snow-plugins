@@ -437,16 +437,16 @@ export function resolveUsageSource(input: {
 export function mergeAggregatedHistory(
   cached: readonly AggregatedRecord[],
   fresh: readonly AggregatedRecord[],
-  cutoffDate: string,
+  _cutoffDate: string,
 ): AggregatedRecord[] {
-  const merged: AggregatedRecord[] = [];
+  const merged = new Map<string, AggregatedRecord>();
   for (const row of cached) {
-    if (row.date < cutoffDate) merged.push(row);
+    merged.set(row.date + "\x00" + row.modelName, row);
   }
   for (const row of fresh) {
-    if (row.date >= cutoffDate) merged.push(row);
+    merged.set(row.date + "\x00" + row.modelName, row);
   }
-  return merged.sort(compareAggregated);
+  return Array.from(merged.values()).sort(compareAggregated);
 }
 
 export function normalizeRankUser(value: unknown): RankUser | null {
@@ -749,6 +749,7 @@ export function buildBatchPayload(
     clientId: typeof source.clientId === "string" ? source.clientId : "",
     clientSecret: typeof source.clientSecret === "string" ? source.clientSecret : "",
     deviceId: typeof source.deviceId === "string" ? source.deviceId : "legacy",
+    replaceDevice: source.replaceDevice === true,
     displayName:
       typeof source.displayName === "string" ? source.displayName.trim() : "",
     range: isRangeValue(range) ? range : DEFAULT_RANGE,

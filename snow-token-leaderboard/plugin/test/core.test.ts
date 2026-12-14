@@ -764,3 +764,23 @@ test("resolveUsageSource 决定增量、缓存、全量与 daily 回退", () => 
     "daily",
   );
 });
+
+test("mergeAggregatedHistory 保留缓存当天并覆盖同键", () => {
+  const row = (date: string, modelName: string, total: number) => ({
+    date,
+    modelName,
+    totalTokens: total,
+    inputTokens: total,
+    outputTokens: 0,
+    cacheReadTokens: 0,
+    cacheWriteTokens: 0,
+    requests: 1,
+    errors: 0,
+  });
+  const cached = [row("2026-12-13", "a", 50), row("2026-12-14", "a", 100)];
+  const fresh = [row("2026-12-14", "a", 150), row("2026-12-14", "b", 20)];
+  const merged = mergeAggregatedHistory(cached, fresh, "2026-12-14");
+  assert.equal(merged.length, 3);
+  assert.equal(merged.find((item) => item.date === "2026-12-14" && item.modelName === "a")?.totalTokens, 150);
+  assert.equal(mergeAggregatedHistory(cached, [], "2026-12-14").length, 2);
+});

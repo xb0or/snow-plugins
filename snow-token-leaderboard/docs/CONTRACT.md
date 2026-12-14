@@ -11,7 +11,7 @@
 ## 0.1 v1.1 变更
 
 - 交付物只有客户端脚本 `plugin/snow-token-leaderboard.user.js`；不再有 `plugin.json`、面板入口、`style.css`、`locales`。
-- 胶囊挂载到 `document.body`，`position:fixed; left:50%; transform:translateX(-50%); top:9px`，不依赖 `topbar.actions`；宽度小于 720px 时文案退化为 `第 N 名`。
+- 经典模式：胶囊挂载到 `document.body`，`position:fixed; left:50%; transform:translateX(-50%); top:9px`，不依赖 `topbar.actions`；工作台模式：挂载到 `.top-bar-main-tabs` 项目标签栏右端（inline，禁用拖拽），不遮挡项目标签；宽度小于 720px 时文案退化为 `第 N 名`。
 - `DEFAULT_SERVER_URL = https://snow-token-leaderboard.fly.dev`；旧值 `http://localhost:8080` 在启动时自动迁移。
 - 首次启动自动生成身份并落盘，不要求用户先打开设置保存。
 - 服务端部署于 Fly.io，`server/fly.toml` 为部署配置，`PUBLIC_URL` 固定为线上域名。
@@ -44,6 +44,24 @@
 - 历史缓存绑定 `clientId` 与 `deviceId`；加载时与当前配置不一致直接丢弃并重建，新建/绑定账号时同步清除历史缓存。
 - 增量同步读取 records 失败时直接用历史缓存记录上报，不落 daily 回退、不清缓存；仅在无缓存且 records 为空或不可用时才回退 daily 汇总，回退成功后清除历史缓存。
 - 读取成功仍按 `(date, modelName)` 聚合增量记录并与缓存合并，聚合口径不变。
+
+## 0.6 v1.5.1 变更
+
+- 胶囊按界面布局自适应：经典模式保持 `document.body` 固定居中；工作台模式挂载到 `.top-bar-main-tabs` 项目标签栏右端，作为标签栏尾部 inline 徽标。
+- 工作台模式下胶囊不参与拖拽/双击复位/位置记忆，避免破坏标签栏布局；切回经典模式恢复原有位置与拖拽行为。
+- 标签栏容器加 `data-stl-host`，胶囊加 `data-stl-inline`，模式切换时自动迁移节点。
+
+## 0.7 v1.5.2 变更
+
+- 自动同步：窗口从最小化/隐藏恢复可见时 2 秒内补一次同步；后台隐藏期间跳过，但不丢失后续调度。
+- records 读取失败（usage 或 usage.records 缺失）时判定为读取失败并回退缓存上报，不再当作「空增量」。
+- 增量合并按 `(date, modelName)` 覆盖，缓存中当天数据不会被空增量删除；只有成功读取的增量才覆盖同键。
+
+## 0.8 模型名归一化
+
+- 服务端 `topModel` 与网页模型历史按归一化 key 合并：去掉最后一个 `/` 之前的前缀与 `:tag`/`@rev`，`lower` 后把 `.`/`_` 归一为 `-`。
+- 网页 `mergeModelStats` 合并 token/requests/errors/share，users/activeDays 取最大值，firstDate/lastDate 取极值，cacheHitRate 与 avgTokensPerRequest 重算；展示名取组内 token 最大的原始写法。
+- 模型历史 API 仍返回原始条目，合并只发生在网页展示层。
 
 ## 0. 仓库布局与文件所有权
 

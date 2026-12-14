@@ -71,6 +71,7 @@ declare const snow: SnowRuntime;
 
 const ROOT_ID = "snow-token-leaderboard-root";
 const TOOLTIP_ID = "snow-token-leaderboard-tooltip";
+const WORKSPACE_TABS_SELECTOR = ".top-bar-main-tabs";
 const BATCH_SIZE = 800;
 const SYNC_TIMEOUT_MS = 30000;
 
@@ -85,6 +86,9 @@ const TROPHY_PATHS = [
 
 const SCRIPT_CSS = `
 #${ROOT_ID}{position:fixed;left:50%;transform:translateX(-50%);top:9px;z-index:2147482000;display:inline-flex;align-items:center;justify-content:center;min-width:0;max-width:calc(100vw - 32px);-webkit-app-region:no-drag}
+#${ROOT_ID}[data-stl-inline="true"]{position:static;left:auto;top:auto;transform:none;z-index:auto;max-width:240px;flex:0 0 auto}
+.top-bar-main-tabs[data-stl-host="true"]{display:flex;align-items:center;gap:8px;min-width:0;flex:1 1 auto}
+.top-bar-main-tabs[data-stl-host="true"]>.project-tabs-bar{flex:1 1 auto;min-width:0}
 .stl-pill{position:relative;display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border:1px solid var(--border-color, GrayText);border-radius:999px;background:var(--bg-secondary, Canvas);color:var(--text-primary, CanvasText);font-size:12px;line-height:1;font-family:inherit;cursor:grab;user-select:none;touch-action:none;transition:opacity .15s ease,background .15s ease,border-color .2s ease,box-shadow .3s ease,transform .3s ease;max-width:240px}
 .stl-pill:hover{background:var(--bg-primary, ButtonFace);border-color:var(--accent-color, Highlight)}
 .stl-pill:focus-visible{outline:2px solid var(--accent-color, Highlight);outline-offset:2px}
@@ -655,8 +659,13 @@ function createRoot(): HTMLDivElement {
   return node;
 }
 
+function isInlineMounted(): boolean {
+  return Boolean(rootNode && rootNode.dataset.stlInline === "true");
+}
+
 function onPillDoubleClick(event: MouseEvent): void {
   event.stopPropagation();
+  if (isInlineMounted()) return;
   const stored = readStoredConfig();
   if (stored?.lockPosition) return;
   resetPillPosition();
@@ -664,6 +673,7 @@ function onPillDoubleClick(event: MouseEvent): void {
 
 function onPillPointerDown(event: PointerEvent): void {
   if (event.button !== 0 || !rootNode || !pillButton) return;
+  if (isInlineMounted()) return;
   const stored = readStoredConfig();
   if (stored?.lockPosition) return;
   const rect = rootNode.getBoundingClientRect();
@@ -743,16 +753,45 @@ function queueAttach(): void {
 
 function ensureMounted(): void {
   if (disposed) return;
-  const host = document.body || document.documentElement;
-  if (!host) return;
-  if (rootNode && rootNode.isConnected) return;
+  const bodyHost = document.body || document.documentElement;
+  if (!bodyHost) return;
   const existing = document.querySelectorAll("#" + ROOT_ID);
   for (const node of Array.from(existing)) {
     if (rootNode && node === rootNode) continue;
     if (node.parentNode) node.parentNode.removeChild(node);
   }
   if (!rootNode) rootNode = createRoot();
-  host.appendChild(rootNode);
+  const tabsHost = document.querySelector<HTMLElement>(WORKSPACE_TABS_SELECTOR);
+  const inlineHost =
+    tabsHost && tabsHost.querySelector(".project-tabs-bar") ? tabsHost : null;
+  const wasInline = rootNode.dataset.stlInline === "true";
+  const inlineNow = Boolean(inlineHost);
+  const expectedParent = inlineHost ?? bodyHost;
+  if (rootNode.isConnected && wasInline === inlineNow && rootNode.parentElement === expectedParent) {
+    return;
+  }
+  if (inlineHost) {
+    rootNode.dataset.stlInline = "true";
+    inlineHost.dataset.stlHost = "true";
+    if (rootNode.parentElement !== inlineHost) inlineHost.appendChild(rootNode);
+    rootNode.style.left = "";
+    rootNode.style.top = "";
+    rootNode.style.transform = "";
+    renderPill();
+    return;
+  }
+  if (wasInline) {
+    delete rootNode.dataset.stlInline;
+    rootNode.style.left = "";
+    rootNode.style.top = "";
+    rootNode.style.transform = "";
+  }
+  for (const host of Array.from(
+    document.querySelectorAll<HTMLElement>(".top-bar-main-tabs[data-stl-host]"),
+  )) {
+    delete host.dataset.stlHost;
+  }
+  if (rootNode.parentElement !== bodyHost) bodyHost.appendChild(rootNode);
   applyPillPosition(loadPosition());
   renderPill();
 }
@@ -1595,7 +1634,9 @@ async function getAllUsageRecords(cutoffDate?: string): Promise<UsageRecord[]> {
       }
       const domains = isPlainObject(payload.domains) ? payload.domains : {};
       const usage = isPlainObject(domains.usage) ? domains.usage : null;
-      const recordsObj = usage && isPlainObject(usage.records) ? usage.records : null;
+      if (!usage) throw new Error("usage 数据不可用");
+      const recordsObj = isPlainObject(usage.records) ? usage.records : null;
+      if (!recordsObj) throw new Error("usage.records 不可用");
       const rawItems =
         recordsObj && Array.isArray(recordsObj.items)
           ? (recordsObj.items as UsageRecord[])
@@ -1733,13 +1774,15 @@ async function readResponse(response: unknown): Promise<Record<string, unknown>>
 async function postReport(
   config: LeaderboardConfig,
   batch: AggregatedRecord[],
+  replaceDevice = false,
 ): Promise<Record<string, unknown>> {
   const payload = buildBatchPayload(batch, config.range, {
-      clientId: config.clientId,
-      clientSecret: config.clientSecret,
-      deviceId: config.deviceId,
-      displayName: config.displayName,
-    });
+    clientId: config.clientId,
+    clientSecret: config.clientSecret,
+    deviceId: config.deviceId,
+    replaceDevice,
+    displayName: config.displayName,
+  });
   const url = config.serverUrl + "/api/v1/usage/report";
   const fetchImpl = pickFetch();
   const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
@@ -1774,11 +1817,16 @@ async function postReport(
 async function postAllBatches(
   config: LeaderboardConfig,
   aggregated: AggregatedRecord[],
+  replaceDevice = false,
 ): Promise<Record<string, unknown>> {
-  if (aggregated.length === 0) return postReport(config, []);
+  if (aggregated.length === 0) return postReport(config, [], replaceDevice);
   let last: Record<string, unknown> = {};
   for (let index = 0; index < aggregated.length; index += BATCH_SIZE) {
-    last = await postReport(config, aggregated.slice(index, index + BATCH_SIZE));
+    last = await postReport(
+      config,
+      aggregated.slice(index, index + BATCH_SIZE),
+      replaceDevice && index === 0,
+    );
   }
   return last;
 }
@@ -1842,7 +1890,7 @@ async function runSync(options: { silent?: boolean; forceFull?: boolean } = {}):
       if (aggregated.length > 0) clearHistoryCache();
     }
     setStatus("正在上报 " + aggregated.length + " 条模型汇总记录…", 92);
-    const response = await postAllBatches(config, aggregated);
+    const response = await postAllBatches(config, aggregated, options.forceFull === true);
     const range = isRangeValue(response.range) ? response.range : config.range;
     const rank = normalizeRank({ ...response, range, lastError: "" });
     saveRank(rank);
@@ -1943,13 +1991,21 @@ function registerMenuCommands(): void {
 
 let resizeTimer: number | null = null;
 
+function onVisibilityChange(): void {
+  if (document.hidden || disposed) return;
+  scheduleAuto(2000);
+}
+
 function onWindowResize(): void {
   if (resizeTimer !== null) window.clearTimeout(resizeTimer);
   resizeTimer = window.setTimeout(() => {
     resizeTimer = null;
     if (disposed) return;
-    const saved = loadPosition();
-    if (saved) applyPillPosition(saved);
+    ensureMounted();
+    if (!isInlineMounted()) {
+      const saved = loadPosition();
+      if (saved) applyPillPosition(saved);
+    }
     renderPill();
     repositionPopover();
   }, 150);
@@ -1978,6 +2034,7 @@ function cleanup(): void {
     resizeTimer = null;
   }
   window.removeEventListener("resize", onWindowResize);
+  document.removeEventListener("visibilitychange", onVisibilityChange);
   document.removeEventListener("pointerdown", onDocumentPointerDown, true);
   document.removeEventListener("keydown", onDocumentKeyDown, true);
   window.removeEventListener(EVENTS.syncNow, onSyncNowEvent);
@@ -2006,6 +2063,7 @@ function boot(): void {
   document.addEventListener("pointerdown", onDocumentPointerDown, true);
   document.addEventListener("keydown", onDocumentKeyDown, true);
   window.addEventListener("resize", onWindowResize);
+  document.addEventListener("visibilitychange", onVisibilityChange);
   window.addEventListener(EVENTS.syncNow, onSyncNowEvent);
   window.addEventListener(EVENTS.configChanged, onConfigChanged);
   window.addEventListener(EVENTS.rankChanged, onRankChanged);

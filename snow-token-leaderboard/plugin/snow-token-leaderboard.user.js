@@ -2,7 +2,7 @@
 // @name         排行榜徽标
 // @name:en      Token Leaderboard Badge
 // @namespace    kedou
-// @version      1.5.0
+// @version      1.5.2
 // @description  在顶部状态栏居中显示 Snow App Token 用量排行与距上一名差值
 // @author       kedou
 // @license      CC-BY-NC-SA-4.0
@@ -339,15 +339,15 @@
     if (input.readSucceeded && input.recordCount > 0) return "full";
     return "daily";
   }
-  function mergeAggregatedHistory(cached, fresh, cutoffDate) {
-    const merged = [];
+  function mergeAggregatedHistory(cached, fresh, _cutoffDate) {
+    const merged = /* @__PURE__ */ new Map();
     for (const row of cached) {
-      if (row.date < cutoffDate) merged.push(row);
+      merged.set(row.date + "\0" + row.modelName, row);
     }
     for (const row of fresh) {
-      if (row.date >= cutoffDate) merged.push(row);
+      merged.set(row.date + "\0" + row.modelName, row);
     }
-    return merged.sort(compareAggregated);
+    return Array.from(merged.values()).sort(compareAggregated);
   }
   function normalizeRankUser(value) {
     if (!isRecord(value)) return null;
@@ -610,6 +610,7 @@
       clientId: typeof source.clientId === "string" ? source.clientId : "",
       clientSecret: typeof source.clientSecret === "string" ? source.clientSecret : "",
       deviceId: typeof source.deviceId === "string" ? source.deviceId : "legacy",
+      replaceDevice: source.replaceDevice === true,
       displayName: typeof source.displayName === "string" ? source.displayName.trim() : "",
       range: isRangeValue(range) ? range : DEFAULT_RANGE,
       records: payloadRecords
@@ -681,6 +682,7 @@
   // src/userscript.ts
   var ROOT_ID = "snow-token-leaderboard-root";
   var TOOLTIP_ID = "snow-token-leaderboard-tooltip";
+  var WORKSPACE_TABS_SELECTOR = ".top-bar-main-tabs";
   var BATCH_SIZE = 800;
   var SYNC_TIMEOUT_MS = 3e4;
   var TROPHY_PATHS = [
@@ -693,6 +695,9 @@
   ];
   var SCRIPT_CSS = `
 #${ROOT_ID}{position:fixed;left:50%;transform:translateX(-50%);top:9px;z-index:2147482000;display:inline-flex;align-items:center;justify-content:center;min-width:0;max-width:calc(100vw - 32px);-webkit-app-region:no-drag}
+#${ROOT_ID}[data-stl-inline="true"]{position:static;left:auto;top:auto;transform:none;z-index:auto;max-width:240px;flex:0 0 auto}
+.top-bar-main-tabs[data-stl-host="true"]{display:flex;align-items:center;gap:8px;min-width:0;flex:1 1 auto}
+.top-bar-main-tabs[data-stl-host="true"]>.project-tabs-bar{flex:1 1 auto;min-width:0}
 .stl-pill{position:relative;display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border:1px solid var(--border-color, GrayText);border-radius:999px;background:var(--bg-secondary, Canvas);color:var(--text-primary, CanvasText);font-size:12px;line-height:1;font-family:inherit;cursor:grab;user-select:none;touch-action:none;transition:opacity .15s ease,background .15s ease,border-color .2s ease,box-shadow .3s ease,transform .3s ease;max-width:240px}
 .stl-pill:hover{background:var(--bg-primary, ButtonFace);border-color:var(--accent-color, Highlight)}
 .stl-pill:focus-visible{outline:2px solid var(--accent-color, Highlight);outline-offset:2px}
@@ -1216,14 +1221,19 @@
     ensurePopover();
     return node;
   }
+  function isInlineMounted() {
+    return Boolean(rootNode && rootNode.dataset.stlInline === "true");
+  }
   function onPillDoubleClick(event) {
     event.stopPropagation();
+    if (isInlineMounted()) return;
     const stored = readStoredConfig();
     if (stored?.lockPosition) return;
     resetPillPosition();
   }
   function onPillPointerDown(event) {
     if (event.button !== 0 || !rootNode || !pillButton) return;
+    if (isInlineMounted()) return;
     const stored = readStoredConfig();
     if (stored?.lockPosition) return;
     const rect = rootNode.getBoundingClientRect();
@@ -1296,16 +1306,44 @@
   }
   function ensureMounted() {
     if (disposed) return;
-    const host = document.body || document.documentElement;
-    if (!host) return;
-    if (rootNode && rootNode.isConnected) return;
+    const bodyHost = document.body || document.documentElement;
+    if (!bodyHost) return;
     const existing = document.querySelectorAll("#" + ROOT_ID);
     for (const node of Array.from(existing)) {
       if (rootNode && node === rootNode) continue;
       if (node.parentNode) node.parentNode.removeChild(node);
     }
     if (!rootNode) rootNode = createRoot();
-    host.appendChild(rootNode);
+    const tabsHost = document.querySelector(WORKSPACE_TABS_SELECTOR);
+    const inlineHost = tabsHost && tabsHost.querySelector(".project-tabs-bar") ? tabsHost : null;
+    const wasInline = rootNode.dataset.stlInline === "true";
+    const inlineNow = Boolean(inlineHost);
+    const expectedParent = inlineHost ?? bodyHost;
+    if (rootNode.isConnected && wasInline === inlineNow && rootNode.parentElement === expectedParent) {
+      return;
+    }
+    if (inlineHost) {
+      rootNode.dataset.stlInline = "true";
+      inlineHost.dataset.stlHost = "true";
+      if (rootNode.parentElement !== inlineHost) inlineHost.appendChild(rootNode);
+      rootNode.style.left = "";
+      rootNode.style.top = "";
+      rootNode.style.transform = "";
+      renderPill();
+      return;
+    }
+    if (wasInline) {
+      delete rootNode.dataset.stlInline;
+      rootNode.style.left = "";
+      rootNode.style.top = "";
+      rootNode.style.transform = "";
+    }
+    for (const host of Array.from(
+      document.querySelectorAll(".top-bar-main-tabs[data-stl-host]")
+    )) {
+      delete host.dataset.stlHost;
+    }
+    if (rootNode.parentElement !== bodyHost) bodyHost.appendChild(rootNode);
     applyPillPosition(loadPosition());
     renderPill();
   }
@@ -2050,7 +2088,9 @@
         }
         const domains = isPlainObject(payload.domains) ? payload.domains : {};
         const usage = isPlainObject(domains.usage) ? domains.usage : null;
-        const recordsObj = usage && isPlainObject(usage.records) ? usage.records : null;
+        if (!usage) throw new Error("usage \u6570\u636E\u4E0D\u53EF\u7528");
+        const recordsObj = isPlainObject(usage.records) ? usage.records : null;
+        if (!recordsObj) throw new Error("usage.records \u4E0D\u53EF\u7528");
         const rawItems = recordsObj && Array.isArray(recordsObj.items) ? recordsObj.items : [];
         const total = recordsObj && typeof recordsObj.total === "number" ? recordsObj.total : void 0;
         if (!cutoffDate || rawItems.length === 0) {
@@ -2163,11 +2203,12 @@
     if (!isPlainObject(data)) throw new Error("\u670D\u52A1\u7AEF\u54CD\u5E94\u4E0D\u662F\u5408\u6CD5 JSON");
     return data;
   }
-  async function postReport(config, batch) {
+  async function postReport(config, batch, replaceDevice = false) {
     const payload = buildBatchPayload(batch, config.range, {
       clientId: config.clientId,
       clientSecret: config.clientSecret,
       deviceId: config.deviceId,
+      replaceDevice,
       displayName: config.displayName
     });
     const url = config.serverUrl + "/api/v1/usage/report";
@@ -2200,11 +2241,15 @@
     }
     return readResponse(response);
   }
-  async function postAllBatches(config, aggregated) {
-    if (aggregated.length === 0) return postReport(config, []);
+  async function postAllBatches(config, aggregated, replaceDevice = false) {
+    if (aggregated.length === 0) return postReport(config, [], replaceDevice);
     let last = {};
     for (let index = 0; index < aggregated.length; index += BATCH_SIZE) {
-      last = await postReport(config, aggregated.slice(index, index + BATCH_SIZE));
+      last = await postReport(
+        config,
+        aggregated.slice(index, index + BATCH_SIZE),
+        replaceDevice && index === 0
+      );
     }
     return last;
   }
@@ -2267,7 +2312,7 @@
         if (aggregated.length > 0) clearHistoryCache();
       }
       setStatus("\u6B63\u5728\u4E0A\u62A5 " + aggregated.length + " \u6761\u6A21\u578B\u6C47\u603B\u8BB0\u5F55\u2026", 92);
-      const response = await postAllBatches(config, aggregated);
+      const response = await postAllBatches(config, aggregated, options.forceFull === true);
       const range = isRangeValue(response.range) ? response.range : config.range;
       const rank = normalizeRank({ ...response, range, lastError: "" });
       saveRank(rank);
@@ -2359,13 +2404,20 @@
     });
   }
   var resizeTimer = null;
+  function onVisibilityChange() {
+    if (document.hidden || disposed) return;
+    scheduleAuto(2e3);
+  }
   function onWindowResize() {
     if (resizeTimer !== null) window.clearTimeout(resizeTimer);
     resizeTimer = window.setTimeout(() => {
       resizeTimer = null;
       if (disposed) return;
-      const saved = loadPosition();
-      if (saved) applyPillPosition(saved);
+      ensureMounted();
+      if (!isInlineMounted()) {
+        const saved = loadPosition();
+        if (saved) applyPillPosition(saved);
+      }
       renderPill();
       repositionPopover();
     }, 150);
@@ -2393,6 +2445,7 @@
       resizeTimer = null;
     }
     window.removeEventListener("resize", onWindowResize);
+    document.removeEventListener("visibilitychange", onVisibilityChange);
     document.removeEventListener("pointerdown", onDocumentPointerDown, true);
     document.removeEventListener("keydown", onDocumentKeyDown, true);
     window.removeEventListener(EVENTS.syncNow, onSyncNowEvent);
@@ -2420,6 +2473,7 @@
     document.addEventListener("pointerdown", onDocumentPointerDown, true);
     document.addEventListener("keydown", onDocumentKeyDown, true);
     window.addEventListener("resize", onWindowResize);
+    document.addEventListener("visibilitychange", onVisibilityChange);
     window.addEventListener(EVENTS.syncNow, onSyncNowEvent);
     window.addEventListener(EVENTS.configChanged, onConfigChanged);
     window.addEventListener(EVENTS.rankChanged, onRankChanged);

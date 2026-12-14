@@ -173,13 +173,10 @@ func (s *Store) topModels(ctx context.Context, window Window, items []UserAggreg
 		placeholders = append(placeholders, "?")
 		args = append(args, item.ClientID)
 	}
-	query := `SELECT client_id, model_name FROM (
-		SELECT client_id, model_name,
-			ROW_NUMBER() OVER (PARTITION BY client_id ORDER BY SUM(total_tokens) DESC, model_name ASC) AS rn
+	query := `SELECT client_id, model_name, SUM(total_tokens) AS tokens
 		FROM usage_daily_models
 		WHERE ` + condition + ` AND model_name <> '' AND client_id IN (` + strings.Join(placeholders, ",") + `)
-		GROUP BY client_id, model_name
-	) WHERE rn = 1`
+		GROUP BY client_id, model_name`
 
 	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
@@ -187,16 +184,49 @@ func (s *Store) topModels(ctx context.Context, window Window, items []UserAggreg
 	}
 	defer rows.Close()
 
-	result := make(map[string]string, len(items))
+	type candidate struct {
+		tokens  int64
+		display string
+	}
+	best := make(map[string]map[string]candidate, len(items))
 	for rows.Next() {
 		var clientID, modelName string
-		if err := rows.Scan(&clientID, &modelName); err != nil {
+		var tokens int64
+		if err := rows.Scan(&clientID, &modelName, &tokens); err != nil {
 			return nil, fmt.Errorf("scan top model: %w", err)
 		}
-		result[clientID] = modelName
+		key := ModelKey(modelName)
+		if key == "" {
+			continue
+		}
+		byKey := best[clientID]
+		if byKey == nil {
+			byKey = make(map[string]candidate)
+			best[clientID] = byKey
+		}
+		display := ModelDisplay(modelName)
+		current, seen := byKey[key]
+		if !seen || tokens > current.tokens || (tokens == current.tokens && display < current.display) {
+			byKey[key] = candidate{tokens: tokens, display: display}
+		}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate top models: %w", err)
+	}
+
+	result := make(map[string]string, len(items))
+	for clientID, byKey := range best {
+		var top candidate
+		first := true
+		for _, value := range byKey {
+			if first || value.tokens > top.tokens || (value.tokens == top.tokens && value.display < top.display) {
+				top = value
+				first = false
+			}
+		}
+		if !first {
+			result[clientID] = top.display
+		}
 	}
 	return result, nil
 }

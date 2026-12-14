@@ -21,6 +21,8 @@ import stepfunColorSvg from '@lobehub/icons-static-svg/icons/stepfun-color.svg';
 import wenxinColorSvg from '@lobehub/icons-static-svg/icons/wenxin-color.svg';
 import yiColorSvg from '@lobehub/icons-static-svg/icons/yi-color.svg';
 import zhipuColorSvg from '@lobehub/icons-static-svg/icons/zhipu-color.svg';
+import type { ModelStatItem } from '../types';
+import { toNumber } from './format';
 
 export interface ModelMeta {
   id: string;
@@ -328,4 +330,72 @@ export function resolveModelMeta(rawName: string | null | undefined): ModelMeta 
   }
 
   return OTHER_META;
+}
+
+export function modelKey(rawName: string): string {
+  const raw = typeof rawName === "string" ? rawName.trim() : "";
+  if (raw.length === 0) return "";
+  return extractLeaf(raw.toLowerCase())
+    .replace(/[._]/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "");
+}
+
+export function modelDisplay(rawName: string): string {
+  const raw = typeof rawName === "string" ? rawName.trim() : "";
+  if (raw.length === 0) return rawName;
+  const segments = raw.split("/").filter((seg) => seg.length > 0);
+  const last = segments.length > 0 ? segments[segments.length - 1] : raw;
+  return last.replace(/[:@][^/:@]+$/, "").trim() || raw;
+}
+
+export function mergeModelStats(items: readonly ModelStatItem[]): ModelStatItem[] {
+  const groups = new Map<string, { item: ModelStatItem; names: Map<string, number> }>();
+  for (const source of items) {
+    const key = modelKey(source.modelName) || source.modelName.toLowerCase();
+    const display = modelDisplay(source.modelName);
+    const group = groups.get(key);
+    if (!group) {
+      groups.set(key, {
+        item: { ...source, modelName: display },
+        names: new Map([[display, toNumber(source.totalTokens)]])
+      });
+      continue;
+    }
+    const target = group.item;
+    target.totalTokens += toNumber(source.totalTokens);
+    target.inputTokens += toNumber(source.inputTokens);
+    target.cacheReadTokens += toNumber(source.cacheReadTokens);
+    target.cacheWriteTokens += toNumber(source.cacheWriteTokens);
+    target.outputTokens += toNumber(source.outputTokens);
+    target.requests += toNumber(source.requests);
+    target.errors += toNumber(source.errors);
+    target.users = Math.max(target.users, toNumber(source.users));
+    target.activeDays = Math.max(target.activeDays, toNumber(source.activeDays));
+    target.share += toNumber(source.share);
+    if (source.firstDate && (!target.firstDate || source.firstDate < target.firstDate)) {
+      target.firstDate = source.firstDate;
+    }
+    if (source.lastDate && (!target.lastDate || source.lastDate > target.lastDate)) {
+      target.lastDate = source.lastDate;
+    }
+    group.names.set(display, (group.names.get(display) ?? 0) + toNumber(source.totalTokens));
+  }
+  return Array.from(groups.values())
+    .map(({ item, names }) => {
+      let bestName = item.modelName;
+      let bestTokens = -1;
+      for (const [name, tokens] of names) {
+        if (tokens > bestTokens || (tokens === bestTokens && name < bestName)) {
+          bestTokens = tokens;
+          bestName = name;
+        }
+      }
+      item.modelName = bestName;
+      const denom = item.inputTokens + item.cacheReadTokens + item.cacheWriteTokens;
+      item.cacheHitRate = denom > 0 ? item.cacheReadTokens / denom : 0;
+      item.avgTokensPerRequest = item.requests > 0 ? item.totalTokens / item.requests : 0;
+      return item;
+    })
+    .sort((a, b) => b.totalTokens - a.totalTokens || a.modelName.localeCompare(b.modelName));
 }

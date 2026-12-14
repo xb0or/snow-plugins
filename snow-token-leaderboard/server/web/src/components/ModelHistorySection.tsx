@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUpDown, Search } from 'lucide-react';
 import type { ModelStatItem, Range } from '../types';
 import type { TableDensity } from '../hooks/useUiPreferences';
 import { formatExact, formatPercent, formatTokens, toNumber } from '../lib/format';
+import { mergeModelStats } from '../lib/models';
 import { ModelBadge } from './ModelBadge';
 import { EmptyState, Skeleton } from './ui';
 
@@ -41,16 +42,20 @@ export function ModelHistorySection({
   const [search, setSearch] = useState('');
   const [sortKey, setSortKey] = useState<ModelSortKey>('totalTokens');
   const cellPadY = density === 'compact' ? 'py-2' : 'py-3';
+  const mergedItems = useMemo(() => mergeModelStats(items), [items]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const list = q.length > 0 ? items.filter((item) => item.modelName.toLowerCase().includes(q)) : items;
+    const list =
+      q.length > 0
+        ? mergedItems.filter((item) => item.modelName.toLowerCase().includes(q))
+        : mergedItems;
     return [...list].sort((a, b) => toNumber(b[sortKey]) - toNumber(a[sortKey]));
-  }, [items, search, sortKey]);
+  }, [mergedItems, search, sortKey]);
 
   const totalRequests = useMemo(
-    () => items.reduce((sum, item) => sum + toNumber(item.requests), 0),
-    [items]
+    () => mergedItems.reduce((sum, item) => sum + toNumber(item.requests), 0),
+    [mergedItems]
   );
 
   const maxModelTokens = Math.max(...filtered.map((item) => toNumber(item.totalTokens)), 1);
@@ -63,7 +68,7 @@ export function ModelHistorySection({
             Snow App 全站模型历史用量
           </h2>
           <span className="rounded-full bg-panel px-2 py-0.5 font-mono text-[11px] text-muted tabular-nums">
-            共 {items.length} 个模型
+            共 {mergedItems.length} 个模型
           </span>
           <span className="hidden text-xs text-muted sm:inline">{RANGE_LABELS[range]}</span>
 

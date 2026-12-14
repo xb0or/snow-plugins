@@ -21,11 +21,12 @@ type Record struct {
 }
 
 type ReportInput struct {
-	ClientID    string
-	DeviceID    string
-	SecretHash  string
-	DisplayName string
-	Records     []Record
+	ClientID      string
+	DeviceID      string
+	ReplaceDevice bool
+	SecretHash    string
+	DisplayName   string
+	Records       []Record
 }
 
 func (s *Store) Report(ctx context.Context, in ReportInput) error {
@@ -86,6 +87,14 @@ func (s *Store) Report(ctx context.Context, in ReportInput) error {
 			in.ClientID,
 		); err != nil {
 			return fmt.Errorf("drop legacy usage rows: %w", err)
+		}
+	}
+	if in.ReplaceDevice {
+		if _, err := tx.ExecContext(ctx,
+			`DELETE FROM usage_daily_models WHERE client_id = ? AND device_id = ?`,
+			in.ClientID, deviceID,
+		); err != nil {
+			return fmt.Errorf("replace device usage rows: %w", err)
 		}
 	}
 

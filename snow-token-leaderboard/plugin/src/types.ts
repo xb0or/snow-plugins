@@ -82,6 +82,7 @@ export interface ReportPayload {
   clientId: string;
   clientSecret: string;
   deviceId: string;
+  replaceDevice: boolean;
   displayName: string;
   range: RangeValue;
   records: AggregatedRecord[];
@@ -91,6 +92,7 @@ export interface ReportIdentity {
   clientId?: string;
   clientSecret?: string;
   deviceId?: string;
+  replaceDevice?: boolean;
   displayName?: string;
 }
 

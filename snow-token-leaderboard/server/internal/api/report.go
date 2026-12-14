@@ -25,12 +25,13 @@ type reportRecord struct {
 }
 
 type reportRequest struct {
-	ClientID     string         `json:"clientId"`
-	ClientSecret string         `json:"clientSecret"`
-	DeviceID     string         `json:"deviceId"`
-	DisplayName  string         `json:"displayName"`
-	Range        string         `json:"range"`
-	Records      []reportRecord `json:"records"`
+	ClientID      string         `json:"clientId"`
+	ClientSecret  string         `json:"clientSecret"`
+	DeviceID      string         `json:"deviceId"`
+	ReplaceDevice bool           `json:"replaceDevice"`
+	DisplayName   string         `json:"displayName"`
+	Range         string         `json:"range"`
+	Records       []reportRecord `json:"records"`
 }
 
 func (s *server) handleReport(w http.ResponseWriter, r *http.Request) {
@@ -100,11 +101,12 @@ func (s *server) handleReport(w http.ResponseWriter, r *http.Request) {
 	}
 
 	err := s.store.Report(r.Context(), store.ReportInput{
-		ClientID:    payload.ClientID,
-		DeviceID:    deviceID,
-		SecretHash:  store.HashSecret(payload.ClientSecret),
-		DisplayName: displayName,
-		Records:     records,
+		ClientID:      payload.ClientID,
+		DeviceID:      deviceID,
+		ReplaceDevice: payload.ReplaceDevice,
+		SecretHash:    store.HashSecret(payload.ClientSecret),
+		DisplayName:   displayName,
+		Records:       records,
 	})
 	if errors.Is(err, store.ErrInvalidSecret) {
 		writeError(w, http.StatusForbidden, "invalid_secret", "clientSecret 与已注册身份不匹配")

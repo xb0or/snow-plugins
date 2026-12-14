@@ -9,6 +9,7 @@ import { getChartPalette } from '../lib/chartTheme';
 import { escapeHtml } from '../lib/escape';
 import { formatPercent, formatTokens, toNumber } from '../lib/format';
 import { aggregateModelsFromItems } from '../lib/stats';
+import { mergeModelStats } from '../lib/models';
 import { ModelBadge } from './ModelBadge';
 import { EmptyState, Skeleton } from './ui';
 
@@ -32,16 +33,20 @@ export function ModelSharePanel({
   onViewAll
 }: ModelSharePanelProps) {
   const chartRef = useRef<HTMLDivElement | null>(null);
+  const mergedStats = useMemo(
+    () => (modelStats && modelStats.length > 0 ? mergeModelStats(modelStats) : null),
+    [modelStats]
+  );
   const models = useMemo(() => {
-    if (modelStats && modelStats.length > 0) {
-      const top = modelStats.slice(0, 5).map((m) => ({
+    if (mergedStats && mergedStats.length > 0) {
+      const top = mergedStats.slice(0, 5).map((m) => ({
         modelName: m.modelName,
         totalTokens: toNumber(m.totalTokens),
         users: toNumber(m.users),
         share: toNumber(m.share)
       }));
-      if (modelStats.length > 5) {
-        const rest = modelStats.slice(5);
+      if (mergedStats.length > 5) {
+        const rest = mergedStats.slice(5);
         const restTokens = rest.reduce((sum, m) => sum + toNumber(m.totalTokens), 0);
         const restShare = rest.reduce((sum, m) => sum + toNumber(m.share), 0);
         top.push({
@@ -54,9 +59,9 @@ export function ModelSharePanel({
       return top;
     }
     return aggregateModelsFromItems(items, 5);
-  }, [items, modelStats]);
+  }, [items, mergedStats]);
 
-  const totalModelCount = modelStats && modelStats.length > 0 ? modelStats.length : models.length;
+  const totalModelCount = mergedStats && mergedStats.length > 0 ? mergedStats.length : models.length;
   const palette = getChartPalette(theme, preset);
 
   useEffect(() => {

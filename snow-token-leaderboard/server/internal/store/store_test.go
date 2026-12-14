@@ -540,3 +540,37 @@ func TestRetireOnlyRemovesThatDevice(t *testing.T) {
 		t.Fatalf("expected user removed, got %d", page.Total)
 	}
 }
+
+func TestReportReplaceDeviceClearsOldRows(t *testing.T) {
+	st := openTestStore(t, testNow())
+	date := testNow().Format(DateLayout)
+	secret := "secret-replace-device"
+	report := func(model string, total int64, replace bool) {
+		err := st.Report(context.Background(), ReportInput{
+			ClientID:      "client-replace-device",
+			DeviceID:      "device-0001",
+			ReplaceDevice: replace,
+			SecretHash:    HashSecret(secret),
+			DisplayName:   "替换设备",
+			Records:       []Record{{Date: date, ModelName: model, TotalTokens: total, InputTokens: total, Requests: 1}},
+		})
+		if err != nil {
+			t.Fatalf("report %s: %v", model, err)
+		}
+	}
+	report("deepseek-v4.1-flash", 600, false)
+	report("gpt-6.2-sol", 400, true)
+	window, err := ResolveWindow("7d", testNow())
+	if err != nil {
+		t.Fatalf("resolve window: %v", err)
+	}
+	page, err := st.Leaderboard(context.Background(), LeaderboardQuery{
+		Window: window, Sort: SortTotalTokens, Page: 1, PageSize: 10,
+	})
+	if err != nil {
+		t.Fatalf("leaderboard: %v", err)
+	}
+	if page.Total != 1 || page.Items[0].TotalTokens != 400 || page.Items[0].TopModel != "gpt-6.2-sol" {
+		t.Fatalf("unexpected replace result %+v", page)
+	}
+}
