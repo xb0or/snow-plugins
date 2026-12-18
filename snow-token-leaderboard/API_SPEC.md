@@ -8,8 +8,8 @@
 
 ## 通用语义
 
-- `range` 取值：`today` | `7d` | `30d` | `all`。GET 接口省略时默认 `7d`；非法值一律 `400 invalid_range`。`POST /usage/report` 必须显式提供合法 `range`。
-- 日期边界按服务端 `TZ` 的自然日计算：`today` 当天；`7d` = 今天与之前 6 天；`30d` = 今天与之前 29 天；`all` 上限今天、下限为最早记录日（`stats/global` 最多回看 366 天）。
+- `range` 取值：`today` | `yesterday` | `7d` | `30d` | `all`。GET 接口省略时默认 `7d`；非法值一律 `400 invalid_range`。`POST /usage/report` 必须显式提供合法 `range`。
+- 日期边界按服务端 `TZ` 的自然日计算：`today` 当天；`yesterday` 今天前一天；`7d` = 今天与之前 6 天；`30d` = 今天与之前 29 天；`all` 上限今天、下限为最早记录日（`stats/global` 最多回看 366 天）。
 - CORS：`ALLOWED_ORIGINS` 逗号分隔，默认 `*`。命中时回写 `Access-Control-Allow-Origin`、`Vary: Origin`、`Access-Control-Allow-Methods: GET,POST,OPTIONS`、`Access-Control-Allow-Headers: Content-Type`；`OPTIONS` 一律 `204`。
 - 所有响应带 `X-Content-Type-Options: nosniff`、`Referrer-Policy: no-referrer`。
 - 请求体上限 8 MiB，超限 `413 payload_too_large`。
@@ -26,7 +26,7 @@
 | 400 | `invalid_client_secret` | `clientSecret` 不是 16-128 位可见 ASCII（不含空白） |
 | 400 | `invalid_device_id` | `deviceId` 不是 8-64 位 `[A-Za-z0-9_-]` |
 | 400 | `invalid_display_name` | trim 后不足 1 或超过 32 字符，或含控制字符 |
-| 400 | `invalid_range` | `range` 不在 `today` / `7d` / `30d` / `all` 中 |
+| 400 | `invalid_range` | `range` 不在 `today` / `yesterday` / `7d` / `30d` / `all` 中 |
 | 400 | `invalid_records` | `records` 超过 2000 条 |
 | 400 | `invalid_date` | 不匹配 `YYYY-MM-DD`、不是合法日期、早于 `2000-01-01` 或晚于明天 |
 | 400 | `invalid_model_name` | `modelName` 不足 1 或超过 128 字符，或含控制字符 |
@@ -174,7 +174,7 @@
 
 | 参数 | 默认 | 说明 |
 | --- | --- | --- |
-| `range` | `7d` | `today` / `7d` / `30d` / `all` |
+| `range` | `7d` | `today` / `yesterday` / `7d` / `30d` / `all` |
 | `sortBy` | `total_tokens` | `total_tokens` / `output_tokens` / `requests` / `cache_hit_rate` |
 | `search` | 空 | 按 `displayName` 不区分大小写包含匹配，最长 64 字符 |
 | `page` | `1` | 大于等于 1 |

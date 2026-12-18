@@ -135,7 +135,7 @@ snow-token-leaderboard/
 - 输出 = `SUM(output_tokens)`
 - 缓存命中率 = `缓存读取 / 输入总量`（分母 0 时为 0）
 - 请求数 = `SUM(requests)`；错误数 = `SUM(errors)`；成功率 = `(requests - errors) / requests`（0 时为 1）
-- 日均 = 总量 / 范围内自然日数（today=1，7d=7，30d=30，all=最早记录日到今天，至少 1）
+- 日均 = 总量 / 范围内自然日数（today=1，yesterday=1，7d=7，30d=30，all=最早记录日到今天，至少 1）
 - 参与人数 = 范围内 `SUM(total_tokens) > 0` 的不同 client_id 数
 - 模型平均单次 = `模型总 Tokens / 模型请求数`（0 时为 0）
 - 模型使用人数 = 范围内该模型记录的不同 client_id 数
@@ -144,6 +144,7 @@ snow-token-leaderboard/
 range 与日期（服务端本地时区）：
 
 - `today`：`date = 今天`
+- `yesterday`：`date = 今天-1`
 - `7d`：`date >= 今天-6`
 - `30d`：`date >= 今天-29`
 - `all`：无下限，上限为今天
@@ -162,7 +163,7 @@ range 与日期（服务端本地时区）：
   "clientId": "8-64 位 [A-Za-z0-9_-]",
   "clientSecret": "16-128 位可见 ASCII（不含空白）",
   "displayName": "1-32 个字符（trim 后）",
-  "range": "today|7d|30d|all",
+  "range": "today|yesterday|7d|30d|all",
   "records": [
     {
       "date": "2026-12-09",

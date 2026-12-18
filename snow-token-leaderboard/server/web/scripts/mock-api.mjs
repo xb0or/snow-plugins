@@ -146,6 +146,9 @@ function rangeDayCount(range) {
 }
 
 function rangeDates(range) {
+  if (range === 'yesterday') {
+    return DATES.length >= 2 ? [DATES[DATES.length - 2]] : [];
+  }
   const days = rangeDayCount(range);
   if (days <= 0) return null;
   return DATES.slice(DATES.length - days);

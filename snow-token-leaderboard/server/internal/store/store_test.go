@@ -574,3 +574,18 @@ func TestReportReplaceDeviceClearsOldRows(t *testing.T) {
 		t.Fatalf("unexpected replace result %+v", page)
 	}
 }
+
+func TestResolveWindowYesterday(t *testing.T) {
+	now := testNow()
+	expected := shiftDays(now.Format(DateLayout), -1)
+	window, err := ResolveWindow("yesterday", now)
+	if err != nil {
+		t.Fatalf("resolve yesterday: %v", err)
+	}
+	if !window.HasStart || window.Start != expected || window.End != expected {
+		t.Fatalf("unexpected yesterday window %+v", window)
+	}
+	if !IsValidRange("yesterday") {
+		t.Fatalf("yesterday should be a valid range")
+	}
+}

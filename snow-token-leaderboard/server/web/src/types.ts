@@ -1,4 +1,4 @@
-export type Range = 'today' | '7d' | '30d' | 'all';
+export type Range = 'today' | 'yesterday' | '7d' | '30d' | 'all';
 
 export type SortBy = 'total_tokens' | 'output_tokens' | 'requests' | 'cache_hit_rate';
 

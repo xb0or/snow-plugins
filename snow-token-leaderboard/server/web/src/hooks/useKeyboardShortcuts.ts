@@ -11,9 +11,10 @@ interface ShortcutHandlers {
 
 const RANGE_KEYS: Record<string, Range> = {
   '1': 'today',
-  '2': '7d',
-  '3': '30d',
-  '4': 'all'
+  '2': 'yesterday',
+  '3': '7d',
+  '4': '30d',
+  '5': 'all'
 };
 
 function isEditableTarget(target: EventTarget | null): boolean {

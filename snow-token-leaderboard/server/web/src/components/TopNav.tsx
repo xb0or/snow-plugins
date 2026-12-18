@@ -10,9 +10,10 @@ export type ActiveTab = 'leaderboard' | 'models';
 
 const RANGE_OPTIONS: Array<{ value: Range; label: string; keyHint: string }> = [
   { value: 'today', label: '今日', keyHint: '1' },
-  { value: '7d', label: '近 7 天', keyHint: '2' },
-  { value: '30d', label: '近 30 天', keyHint: '3' },
-  { value: 'all', label: '全部时间', keyHint: '4' }
+  { value: 'yesterday', label: '昨天', keyHint: '2' },
+  { value: '7d', label: '近 7 天', keyHint: '3' },
+  { value: '30d', label: '近 30 天', keyHint: '4' },
+  { value: 'all', label: '全部时间', keyHint: '5' }
 ];
 
 interface TopNavProps {

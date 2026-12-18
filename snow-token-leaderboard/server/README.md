@@ -141,7 +141,7 @@ $env:GOOS="linux"; $env:GOARCH="amd64"; go build -trimpath -ldflags="-s -w" -o d
 
 ## 时区与日期
 
-- `range` 的边界按服务端时区的自然日计算：`today` 为当天，`7d` 为今天与之前 6 天，`30d` 为今天与之前 29 天，`all` 上限为今天。
+- `range` 的边界按服务端时区的自然日计算：`today` 为当天，`yesterday` 为前一天，`7d` 为今天与之前 6 天，`30d` 为今天与之前 29 天，`all` 上限为今天。
 - 上报记录中的 `date` 由客户端按本地自然日生成，服务端只校验格式与范围（`2000-01-01` 至明天）。
 - 时间字段（`updatedAt`、`lastReportedAt`、`time`）为 RFC3339，带服务端时区偏移，例如 `2026-12-09T18:30:00+08:00`。
 - 建议服务端与客户端统一 `TZ=Asia/Shanghai`，避免跨日边界统计偏差。

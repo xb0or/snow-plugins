@@ -19,6 +19,7 @@ const SORT_HEADERS: Array<{ key: ModelSortKey; label: string }> = [
 
 const RANGE_LABELS: Record<Range, string> = {
   today: '今日',
+  yesterday: '昨天',
   '7d': '近 7 天',
   '30d': '近 30 天',
   all: '全部时间'

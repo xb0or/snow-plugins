@@ -22,6 +22,9 @@ func ResolveWindow(rng string, now time.Time) (Window, error) {
 	switch rng {
 	case "today":
 		return Window{Start: today, End: today, HasStart: true}, nil
+	case "yesterday":
+		day := shiftDays(today, -1)
+		return Window{Start: day, End: day, HasStart: true}, nil
 	case "7d":
 		return Window{Start: shiftDays(today, -6), End: today, HasStart: true}, nil
 	case "30d":
@@ -34,7 +37,7 @@ func ResolveWindow(rng string, now time.Time) (Window, error) {
 
 func IsValidRange(rng string) bool {
 	switch rng {
-	case "today", "7d", "30d", "all":
+	case "today", "yesterday", "7d", "30d", "all":
 		return true
 	}
 	return false
