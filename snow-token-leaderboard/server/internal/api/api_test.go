@@ -76,7 +76,7 @@ func recordFor(date string, total int64, requests int64, errors int64) reportRec
 		ModelName:        "test-model",
 		TotalTokens:      jsonNumber(total),
 		InputTokens:      jsonNumber(total / 4),
-		OutputTokens:     jsonNumber(total / 2),
+		OutputTokens:     jsonNumber(total - 2*(total/4)),
 		CacheReadTokens:  jsonNumber(total / 4),
 		CacheWriteTokens: jsonNumber(0),
 		Requests:         jsonNumber(requests),

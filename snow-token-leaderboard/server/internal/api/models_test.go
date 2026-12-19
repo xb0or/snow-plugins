@@ -34,7 +34,7 @@ func TestModelStatsAndUserModels(t *testing.T) {
 				"date": "2026-12-10",
 				"modelName": "xxx/deepseek-v4.1",
 				"totalTokens": 1000,
-				"inputTokens": 400,
+				"inputTokens": 450,
 				"cacheReadTokens": 400,
 				"cacheWriteTokens": 50,
 				"outputTokens": 150,
@@ -239,7 +239,7 @@ func TestModelStatsTotalsAndTruncation(t *testing.T) {
 	postReport(t, router, map[string]any{
 		"clientId":     clientID,
 		"clientSecret": secret,
-		"deviceId":     "device_beta_0001",
+		"deviceId":     "device_beta_0003",
 		"displayName":  "Beta",
 		"range":        "all",
 		"records": []map[string]any{

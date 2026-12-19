@@ -13,10 +13,14 @@ import (
 )
 
 const (
-	maxTokenValue  = int64(1_000_000_000_000_000)
-	maxRecords     = 2000
-	maxSearchRunes = 64
-	minDateValue   = "2000-01-01"
+	maxTokenValue          = int64(1_000_000_000_000_000)
+	maxRecords             = 2000
+	maxSearchRunes         = 64
+	minDateValue           = "2000-01-01"
+	maxRecordTokens        = int64(20_000_000_000)
+	maxRecordRequests      = int64(200_000)
+	maxAvgTokensPerRequest = int64(5_000_000)
+	maxBatchDateTokens     = int64(20_000_000_000)
 )
 
 var clientIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{8,64}$`)

@@ -24,6 +24,11 @@
 | 400 | `invalid_client_secret` | `clientSecret` 不是 16-128 位可见 ASCII（不含空白） |
 | 400 | `invalid_device_id` | `deviceId` 不是 8-64 位 `[A-Za-z0-9_-]` |
 | 400 | `invalid_display_name` | trim 后不足 1 或超过 32 字符，或含控制字符 |
+| 400 | `invalid_totals` | totalTokens 与分项不一致、errors > requests 或有 Tokens 无 requests |
+| 400 | `record_too_large` | 单条超过 20B Tokens、200k 请求或均次 5M |
+| 400 | `daily_limit` | 单批量/单设备单日超过 20B 或单账号单日超过 50B |
+| 409 | `device_limit` | 单账号设备数超过 10 |
+| 400 | `stale_date` | 已有数据的设备修改 30 天前历史但未使用 replaceDevice |
 | 400 | `invalid_range` | `range` 不在 `today` / `yesterday` / `7d` / `30d` / `all` 中 |
 | 400 | `invalid_records` | `records` 超过 2000 条 |
 | 400 | `invalid_date` | 不匹配 `YYYY-MM-DD`、不是合法日期、早于 `2000-01-01` 或晚于明天 |

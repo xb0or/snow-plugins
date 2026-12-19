@@ -63,6 +63,12 @@
 - 网页 `mergeModelStats` 合并 token/requests/errors/share，users/activeDays 取最大值，firstDate/lastDate 取极值，cacheHitRate 与 avgTokensPerRequest 重算；展示名取组内 token 最大的原始写法。
 - 模型历史 API 仍返回原始条目，合并只发生在网页展示层。
 
+## 0.9 防作弊与异常标记
+
+- 上报校验：`totalTokens = inputTokens + cacheReadTokens + outputTokens`；`cacheWriteTokens <= inputTokens`；`errors <= requests`；有 Tokens 必须有 requests；单条 20B Tokens / 200k 请求 / 均次 5M；单批单日 20B；单设备单日 20B；单账号单日 50B。
+- 设备与历史：单账号最多 10 台设备；已有数据的设备普通上报只允许最近 30 天，更早历史需 `replaceDevice`；`replaceDevice` 每设备每分钟 1 次。
+- 排行榜 `flags`：`new_account`（账号 <24h 且区间 >100M）、`high_avg`（均次 >2M），前端显示待核验标签。
+
 ## 0. 仓库布局与文件所有权
 
 ```

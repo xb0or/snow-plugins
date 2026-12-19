@@ -8,6 +8,19 @@ import (
 	"time"
 )
 
+const (
+	MaxDevicesPerAccount  = 10
+	MaxDailyAccountTokens = int64(50_000_000_000)
+	MaxDailyDeviceTokens  = int64(20_000_000_000)
+	StaleUploadDays       = 30
+)
+
+var (
+	ErrDeviceLimit = errors.New("device limit reached")
+	ErrStaleDate   = errors.New("stale date requires full replace")
+	ErrDailyLimit  = errors.New("daily token limit exceeded")
+)
+
 type Record struct {
 	Date             string
 	ModelName        string
@@ -72,6 +85,44 @@ func (s *Store) Report(ctx context.Context, in ReportInput) error {
 		deviceID = "legacy"
 	}
 
+	var existingDevice int
+	if err := tx.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM devices WHERE client_id = ? AND device_id = ?`,
+		in.ClientID, deviceID,
+	).Scan(&existingDevice); err != nil {
+		return fmt.Errorf("check device: %w", err)
+	}
+	if existingDevice == 0 {
+		var deviceCount int
+		if err := tx.QueryRowContext(ctx,
+			`SELECT COUNT(*) FROM devices WHERE client_id = ?`,
+			in.ClientID,
+		).Scan(&deviceCount); err != nil {
+			return fmt.Errorf("count devices: %w", err)
+		}
+		if deviceCount >= MaxDevicesPerAccount {
+			return ErrDeviceLimit
+		}
+	}
+
+	if !in.ReplaceDevice {
+		var hasRows int
+		if err := tx.QueryRowContext(ctx,
+			`SELECT EXISTS(SELECT 1 FROM usage_daily_models WHERE client_id = ? AND device_id = ?)`,
+			in.ClientID, deviceID,
+		).Scan(&hasRows); err != nil {
+			return fmt.Errorf("check device history: %w", err)
+		}
+		if hasRows == 1 {
+			staleBefore := s.now().AddDate(0, 0, -StaleUploadDays).Format(DateLayout)
+			for _, record := range in.Records {
+				if record.Date < staleBefore {
+					return ErrStaleDate
+				}
+			}
+		}
+	}
+
 	_, err = tx.ExecContext(ctx,
 		`INSERT INTO devices (client_id, device_id, created_at, last_reported_at)
 		 VALUES (?, ?, ?, ?)
@@ -115,6 +166,57 @@ func (s *Store) Report(ctx context.Context, in ReportInput) error {
 		}
 		merged[key] = record
 		order = append(order, key)
+	}
+
+	batchByDate := make(map[string]map[string]int64, len(order))
+	for _, key := range order {
+		record := merged[key]
+		models := batchByDate[record.Date]
+		if models == nil {
+			models = make(map[string]int64)
+			batchByDate[record.Date] = models
+		}
+		models[record.ModelName] = record.TotalTokens
+	}
+	for date, models := range batchByDate {
+		rows, err := tx.QueryContext(ctx,
+			`SELECT device_id, model_name, total_tokens FROM usage_daily_models WHERE client_id = ? AND date = ?`,
+			in.ClientID, date,
+		)
+		if err != nil {
+			return fmt.Errorf("query daily totals: %w", err)
+		}
+		var accountExisting, deviceExisting int64
+		for rows.Next() {
+			var rowDevice, rowModel string
+			var tokens int64
+			if err := rows.Scan(&rowDevice, &rowModel, &tokens); err != nil {
+				rows.Close()
+				return fmt.Errorf("scan daily totals: %w", err)
+			}
+			if rowDevice == deviceID {
+				if _, replaced := models[rowModel]; replaced {
+					continue
+				}
+				deviceExisting += tokens
+			}
+			accountExisting += tokens
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return fmt.Errorf("iterate daily totals: %w", err)
+		}
+		rows.Close()
+		var batchTotal int64
+		for _, tokens := range models {
+			batchTotal += tokens
+		}
+		if deviceExisting+batchTotal > MaxDailyDeviceTokens {
+			return ErrDailyLimit
+		}
+		if accountExisting+batchTotal > MaxDailyAccountTokens {
+			return ErrDailyLimit
+		}
 	}
 
 	for _, key := range order {

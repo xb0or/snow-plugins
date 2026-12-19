@@ -24,6 +24,7 @@ type server struct {
 	publicURL    string
 	reportIP     *rateLimiter
 	reportClient *rateLimiter
+	replaceLimit *rateLimiter
 	rankIP       *rateLimiter
 }
 
@@ -38,6 +39,7 @@ func NewRouter(opts Options) http.Handler {
 		publicURL:    strings.TrimSuffix(strings.TrimSpace(opts.PublicURL), "/"),
 		reportIP:     newRateLimiter(30, time.Minute, now),
 		reportClient: newRateLimiter(20, time.Minute, now),
+		replaceLimit: newRateLimiter(1, time.Minute, now),
 		rankIP:       newRateLimiter(120, time.Minute, now),
 	}
 	static := opts.Static

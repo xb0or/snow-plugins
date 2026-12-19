@@ -182,12 +182,15 @@ Start-Process -FilePath ".\snow-leaderboard.exe" -ArgumentList "--seed","--addr"
 - 注入：所有查询参数化，排序字段为白名单；`search` 注入串返回 200 空结果。
 - 限流：部署到 Fly 后按 `Fly-Client-IP` 识别真实客户端，伪造该头会被 Fly 覆盖（实测 40 个不同伪造值仍触发 429）；每 IP 每分钟 30 次上报、每 clientId 每分钟 20 次。
 - 数据边界：单条数值上限 1e15、负数 400、records 最多 2000、请求体 8 MiB、日期限定 2000-01-01 至明天。
+- 防作弊校验：`totalTokens` 必须等于 `inputTokens + cacheReadTokens + outputTokens`；`cacheWriteTokens <= inputTokens`；`errors <= requests`；有 Tokens 时必须有 requests；单条上限 20B Tokens / 200k 请求 / 单请求均次 5M；单设备单日 20B、单账号单日 50B；单账号最多 10 台设备；已有数据的设备普通上报只能改最近 30 天，更早历史必须走 `replaceDevice`；`replaceDevice` 每设备每分钟 1 次。
 - 展示：昵称与 `clientId` 公开（`clientId` 仅用于 `?me=` 高亮，不能用于鉴权）；前端只用文本节点渲染，无 `innerHTML`。
 - 备份：Fly 卷启用每日快照，保留 5 份；数据库仅 `/data/leaderboard.db`。
 
 ### 固有风险
 
-- 任何人都能注册新身份并上报任意数值（0~1e15），排行榜无法验证用量真伪；可刷榜或注册垃圾用户。限流只限制频率，不限制内容。
+- 任何人仍可注册新身份并构造「阈值内」的合理数据（例如每天 10B Tokens、9k 请求），服务端无宿主签名，无法在密码学上证明数据来自 Snow App。
+- 排行榜对可疑数据打标：账号创建不足 24 小时且区间用量超过 100M 标记 `new_account`；单请求均次超过 2M 标记 `high_avg`，前端显示「新账号」「均次异常」待核验标签。
+- 彻底防伪需要 Snow App 宿主对 usage 元数据签名，或引入邀请码/人工审核；当前上限与标记只能提高刷榜成本。
 - 昵称不唯一，可重复或冒充他人；无邀请制与管理员封禁接口。
 - 可写入历史日期（最早 2000-01-01），恶意者能影响任意区间统计，但不能改他人数据。
 - NAT 后的多个用户共享同一公网 IP 时会共用每 IP 限流额度；单用户仍受 clientId 20 次/分钟保护。

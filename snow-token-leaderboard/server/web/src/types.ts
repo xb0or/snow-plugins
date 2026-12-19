@@ -55,6 +55,7 @@ export interface LeaderboardItem {
   errors: number;
   topModel: string;
   lastReportedAt: string;
+  flags?: string[];
 }
 
 export interface LeaderboardResponse {

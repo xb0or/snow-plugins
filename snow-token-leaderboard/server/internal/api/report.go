@@ -100,6 +100,21 @@ func (s *server) handleReport(w http.ResponseWriter, r *http.Request) {
 		records = append(records, record)
 	}
 
+	batchByDate := make(map[string]int64, len(records))
+	for _, record := range records {
+		batchByDate[record.Date] += record.TotalTokens
+	}
+	for _, total := range batchByDate {
+		if total > maxBatchDateTokens {
+			writeError(w, http.StatusBadRequest, "daily_limit", "同一日期本批上报超过 20B Tokens 上限")
+			return
+		}
+	}
+	if payload.ReplaceDevice && !s.replaceLimit.allow(payload.ClientID+":"+deviceID) {
+		writeRateLimited(w)
+		return
+	}
+
 	err := s.store.Report(r.Context(), store.ReportInput{
 		ClientID:      payload.ClientID,
 		DeviceID:      deviceID,
@@ -110,6 +125,18 @@ func (s *server) handleReport(w http.ResponseWriter, r *http.Request) {
 	})
 	if errors.Is(err, store.ErrInvalidSecret) {
 		writeError(w, http.StatusForbidden, "invalid_secret", "clientSecret 与已注册身份不匹配")
+		return
+	}
+	if errors.Is(err, store.ErrDeviceLimit) {
+		writeError(w, http.StatusConflict, "device_limit", "单账号最多绑定 10 台设备")
+		return
+	}
+	if errors.Is(err, store.ErrStaleDate) {
+		writeError(w, http.StatusBadRequest, "stale_date", "超过 30 天的历史日期需使用全量重同步")
+		return
+	}
+	if errors.Is(err, store.ErrDailyLimit) {
+		writeError(w, http.StatusBadRequest, "daily_limit", "单设备单日超过 20B 或单账号单日超过 50B Tokens 上限")
 		return
 	}
 	if err != nil {
@@ -154,6 +181,21 @@ func buildRecord(raw reportRecord, maxDate string, index int) (store.Record, str
 			return store.Record{}, "invalid_number", fmt.Sprintf("records[%d].%s 必须为 0 到 1e15 的整数", index, field.name)
 		}
 		*field.target = parsed
+	}
+	if record.CacheWriteTokens > record.InputTokens || record.Errors > record.Requests {
+		return store.Record{}, "invalid_totals", fmt.Sprintf("records[%d] cacheWriteTokens 不能大于 inputTokens，errors 不能大于 requests", index)
+	}
+	if record.TotalTokens != record.InputTokens+record.CacheReadTokens+record.OutputTokens {
+		return store.Record{}, "invalid_totals", fmt.Sprintf("records[%d] totalTokens 必须等于 inputTokens + cacheReadTokens + outputTokens", index)
+	}
+	if record.TotalTokens > maxRecordTokens || record.Requests > maxRecordRequests {
+		return store.Record{}, "record_too_large", fmt.Sprintf("records[%d] 超过单条上限（20B Tokens 或 200000 请求）", index)
+	}
+	if record.TotalTokens > 0 && record.Requests == 0 {
+		return store.Record{}, "invalid_totals", fmt.Sprintf("records[%d] 有 Tokens 时必须提供 requests", index)
+	}
+	if record.Requests > 0 && record.TotalTokens/record.Requests > maxAvgTokensPerRequest {
+		return store.Record{}, "record_too_large", fmt.Sprintf("records[%d] 单请求均次 Tokens 超过 5M 上限", index)
 	}
 	return record, "", ""
 }

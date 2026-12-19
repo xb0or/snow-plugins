@@ -8,6 +8,30 @@ import { PAGE_SIZE } from '../lib/constants';
 import { ModelBadge } from './ModelBadge';
 import { EmptyState, Skeleton } from './ui';
 
+function FlagBadges({ flags }: { flags?: string[] }) {
+  if (!flags || flags.length === 0) return null;
+  return (
+    <>
+      {flags.includes('new_account') ? (
+        <span
+          title="账号创建不足 24 小时且用量较高，数据待核验"
+          className="shrink-0 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-600"
+        >
+          新账号
+        </span>
+      ) : null}
+      {flags.includes('high_avg') ? (
+        <span
+          title="单请求均次 Tokens 超过 2M，数据待核验"
+          className="shrink-0 rounded bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-medium text-rose-600"
+        >
+          均次异常
+        </span>
+      ) : null}
+    </>
+  );
+}
+
 const SORT_OPTIONS: Array<{ value: SortBy; label: string }> = [
   { value: 'total_tokens', label: '总 Tokens' },
   { value: 'output_tokens', label: '输出 Tokens' },
@@ -250,6 +274,7 @@ export function LeaderboardTable({
                     {avatarInitial(item.displayName)}
                   </span>
                   <span className="truncate text-sm font-medium text-ink">{item.displayName || '未命名用户'}</span>
+                  <FlagBadges flags={item.flags} />
                   {isMe ? (
                     <span className="shrink-0 rounded bg-accent/15 px-1.5 py-0.5 text-[10px] font-medium text-accent">
                       我
@@ -352,6 +377,7 @@ export function LeaderboardTable({
                       <span className="truncate font-medium text-ink" title={item.displayName}>
                         {item.displayName || '未命名用户'}
                       </span>
+                      <FlagBadges flags={item.flags} />
                       {isMe ? (
                         <span className="shrink-0 rounded bg-accent/15 px-1.5 py-0.5 text-[10px] font-medium text-accent">
                           我

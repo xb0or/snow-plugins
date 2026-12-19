@@ -37,6 +37,7 @@ type UserAggregate struct {
 	Errors           int64
 	TopModel         string
 	LastReportedAt   string
+	CreatedAt        string
 }
 
 type LeaderboardQuery struct {
@@ -80,6 +81,7 @@ func (s *Store) Leaderboard(ctx context.Context, q LeaderboardQuery) (Leaderboar
 			a.errors AS errors,
 			u.display_name AS display_name,
 			u.last_reported_at AS last_reported_at,
+			u.created_at AS created_at,
 			ROW_NUMBER() OVER (ORDER BY a.total_tokens DESC, u.display_name ASC, a.client_id ASC) AS token_rank
 		FROM agg a
 		JOIN users u ON u.client_id = a.client_id
@@ -108,7 +110,7 @@ func (s *Store) Leaderboard(ctx context.Context, q LeaderboardQuery) (Leaderboar
 	offset := (q.Page - 1) * q.PageSize
 	itemsQuery := base + ` SELECT token_rank, client_id, display_name, total_tokens, input_tokens,
 		cache_read_tokens, cache_write_tokens, output_tokens, requests, errors,
-		COALESCE(last_reported_at, '')
+		COALESCE(last_reported_at, ''), COALESCE(created_at, '')
 		FROM ranked` + searchFilter + ` ORDER BY ` + orderClause(q.Sort) + ` LIMIT ? OFFSET ?`
 	itemsArgs := append(append([]any{}, windowArgs...), searchArgs...)
 	itemsArgs = append(itemsArgs, q.PageSize, offset)
@@ -123,15 +125,19 @@ func (s *Store) Leaderboard(ctx context.Context, q LeaderboardQuery) (Leaderboar
 	for rows.Next() {
 		var item UserAggregate
 		var lastReported sql.NullString
+		var createdAt sql.NullString
 		if err := rows.Scan(
 			&item.Rank, &item.ClientID, &item.DisplayName, &item.TotalTokens, &item.InputTokens,
 			&item.CacheReadTokens, &item.CacheWriteTokens, &item.OutputTokens, &item.Requests, &item.Errors,
-			&lastReported,
+			&lastReported, &createdAt,
 		); err != nil {
 			return LeaderboardPage{}, fmt.Errorf("scan leaderboard row: %w", err)
 		}
 		if lastReported.Valid {
 			item.LastReportedAt = lastReported.String
+		}
+		if createdAt.Valid {
+			item.CreatedAt = createdAt.String
 		}
 		page.Items = append(page.Items, item)
 	}

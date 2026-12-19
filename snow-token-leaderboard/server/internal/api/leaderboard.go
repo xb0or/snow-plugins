@@ -5,25 +5,27 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/kedou/snow-token-leaderboard/internal/store"
 )
 
 type leaderboardItemView struct {
-	Rank             int64   `json:"rank"`
-	ClientID         string  `json:"clientId"`
-	DisplayName      string  `json:"displayName"`
-	TotalTokens      int64   `json:"totalTokens"`
-	InputTokens      int64   `json:"inputTokens"`
-	CacheReadTokens  int64   `json:"cacheReadTokens"`
-	CacheWriteTokens int64   `json:"cacheWriteTokens"`
-	OutputTokens     int64   `json:"outputTokens"`
-	CacheHitRate     float64 `json:"cacheHitRate"`
-	Requests         int64   `json:"requests"`
-	Errors           int64   `json:"errors"`
-	TopModel         string  `json:"topModel"`
-	LastReportedAt   string  `json:"lastReportedAt"`
+	Rank             int64    `json:"rank"`
+	ClientID         string   `json:"clientId"`
+	DisplayName      string   `json:"displayName"`
+	TotalTokens      int64    `json:"totalTokens"`
+	InputTokens      int64    `json:"inputTokens"`
+	CacheReadTokens  int64    `json:"cacheReadTokens"`
+	CacheWriteTokens int64    `json:"cacheWriteTokens"`
+	OutputTokens     int64    `json:"outputTokens"`
+	CacheHitRate     float64  `json:"cacheHitRate"`
+	Requests         int64    `json:"requests"`
+	Errors           int64    `json:"errors"`
+	TopModel         string   `json:"topModel"`
+	LastReportedAt   string   `json:"lastReportedAt"`
+	Flags            []string `json:"flags,omitempty"`
 }
 
 type leaderboardResponse struct {
@@ -102,6 +104,7 @@ func (s *server) handleLeaderboard(w http.ResponseWriter, r *http.Request) {
 			Errors:           item.Errors,
 			TopModel:         item.TopModel,
 			LastReportedAt:   item.LastReportedAt,
+			Flags:            leaderboardFlags(item, now),
 		})
 	}
 
@@ -114,6 +117,21 @@ func (s *server) handleLeaderboard(w http.ResponseWriter, r *http.Request) {
 		TotalUsers: pageData.TotalUsers,
 		Items:      items,
 	})
+}
+
+func leaderboardFlags(item store.UserAggregate, now time.Time) []string {
+	flags := make([]string, 0, 2)
+	if item.Requests > 0 && item.TotalTokens/item.Requests > 2_000_000 {
+		flags = append(flags, "high_avg")
+	}
+	if item.CreatedAt != "" {
+		if created, err := time.Parse(time.RFC3339, item.CreatedAt); err == nil {
+			if now.Sub(created) < 24*time.Hour && item.TotalTokens > 100_000_000 {
+				flags = append(flags, "new_account")
+			}
+		}
+	}
+	return flags
 }
 
 func positiveInt(raw string, fallback int) (int, bool) {
