@@ -37,6 +37,7 @@ type ReportInput struct {
 	ClientID      string
 	DeviceID      string
 	ReplaceDevice bool
+	FullSync      bool
 	SecretHash    string
 	DisplayName   string
 	Records       []Record
@@ -105,7 +106,7 @@ func (s *Store) Report(ctx context.Context, in ReportInput) error {
 		}
 	}
 
-	if !in.ReplaceDevice {
+	if !in.ReplaceDevice && !in.FullSync {
 		var hasRows int
 		if err := tx.QueryRowContext(ctx,
 			`SELECT EXISTS(SELECT 1 FROM usage_daily_models WHERE client_id = ? AND device_id = ?)`,

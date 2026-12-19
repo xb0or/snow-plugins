@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -19,13 +20,15 @@ type Options struct {
 }
 
 type server struct {
-	store        *store.Store
-	now          func() time.Time
-	publicURL    string
-	reportIP     *rateLimiter
-	reportClient *rateLimiter
-	replaceLimit *rateLimiter
-	rankIP       *rateLimiter
+	store         *store.Store
+	now           func() time.Time
+	publicURL     string
+	reportIP      *rateLimiter
+	reportClient  *rateLimiter
+	replaceLimit  *rateLimiter
+	rankIP        *rateLimiter
+	replaceMu     sync.Mutex
+	replaceWindow map[string]time.Time
 }
 
 func NewRouter(opts Options) http.Handler {
@@ -34,13 +37,14 @@ func NewRouter(opts Options) http.Handler {
 		now = time.Now
 	}
 	instance := &server{
-		store:        opts.Store,
-		now:          now,
-		publicURL:    strings.TrimSuffix(strings.TrimSpace(opts.PublicURL), "/"),
-		reportIP:     newRateLimiter(30, time.Minute, now),
-		reportClient: newRateLimiter(20, time.Minute, now),
-		replaceLimit: newRateLimiter(1, time.Minute, now),
-		rankIP:       newRateLimiter(120, time.Minute, now),
+		store:         opts.Store,
+		now:           now,
+		publicURL:     strings.TrimSuffix(strings.TrimSpace(opts.PublicURL), "/"),
+		reportIP:      newRateLimiter(30, time.Minute, now),
+		reportClient:  newRateLimiter(20, time.Minute, now),
+		replaceLimit:  newRateLimiter(1, time.Minute, now),
+		rankIP:        newRateLimiter(120, time.Minute, now),
+		replaceWindow: make(map[string]time.Time),
 	}
 	static := opts.Static
 	if static == nil {

@@ -106,6 +106,27 @@ func TestReportDailyLimit(t *testing.T) {
 	expectStatus(t, resp, raw, http.StatusBadRequest, "daily_limit")
 }
 
+func TestReportFullSyncBatches(t *testing.T) {
+	env := newTestEnv(t)
+	oldDate := clockNow.AddDate(0, 0, -60).Format(store.DateLayout)
+	secret := "secret-full-sync-batch"
+	first := securityPayload("client-full-sync-batch", secret, "device-full-sync-1", []reportRecord{recordFor(oldDate, 100, 1, 0)})
+	first.ReplaceDevice = true
+	first.FullSync = true
+	resp, raw := env.postReport(t, first)
+	expectStatus(t, resp, raw, http.StatusOK, "")
+
+	secondRecord := recordFor(clockNow.AddDate(0, 0, -61).Format(store.DateLayout), 100, 1, 0)
+	second := securityPayload("client-full-sync-batch", secret, "device-full-sync-1", []reportRecord{secondRecord})
+	second.FullSync = true
+	resp, raw = env.postReport(t, second)
+	expectStatus(t, resp, raw, http.StatusOK, "")
+
+	legacySecond := securityPayload("client-full-sync-batch", secret, "device-full-sync-1", []reportRecord{recordFor(clockNow.AddDate(0, 0, -62).Format(store.DateLayout), 100, 1, 0)})
+	resp, raw = env.postReport(t, legacySecond)
+	expectStatus(t, resp, raw, http.StatusOK, "")
+}
+
 func TestLeaderboardFlagsNewAccountAndHighAvg(t *testing.T) {
 	env := newTestEnv(t)
 	date := clockNow.Format(store.DateLayout)

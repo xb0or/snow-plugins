@@ -2,7 +2,7 @@
 // @name         排行榜徽标
 // @name:en      Token Leaderboard Badge
 // @namespace    kedou
-// @version      1.5.2
+// @version      1.5.3
 // @description  在顶部状态栏居中显示 Snow App Token 用量排行与距上一名差值
 // @author       kedou
 // @license      CC-BY-NC-SA-4.0
@@ -611,6 +611,7 @@
       clientSecret: typeof source.clientSecret === "string" ? source.clientSecret : "",
       deviceId: typeof source.deviceId === "string" ? source.deviceId : "legacy",
       replaceDevice: source.replaceDevice === true,
+      fullSync: source.fullSync === true,
       displayName: typeof source.displayName === "string" ? source.displayName.trim() : "",
       range: isRangeValue(range) ? range : DEFAULT_RANGE,
       records: payloadRecords
@@ -2203,12 +2204,13 @@
     if (!isPlainObject(data)) throw new Error("\u670D\u52A1\u7AEF\u54CD\u5E94\u4E0D\u662F\u5408\u6CD5 JSON");
     return data;
   }
-  async function postReport(config, batch, replaceDevice = false) {
+  async function postReport(config, batch, replaceDevice = false, fullSync = false) {
     const payload = buildBatchPayload(batch, config.range, {
       clientId: config.clientId,
       clientSecret: config.clientSecret,
       deviceId: config.deviceId,
       replaceDevice,
+      fullSync,
       displayName: config.displayName
     });
     const url = config.serverUrl + "/api/v1/usage/report";
@@ -2241,14 +2243,15 @@
     }
     return readResponse(response);
   }
-  async function postAllBatches(config, aggregated, replaceDevice = false) {
-    if (aggregated.length === 0) return postReport(config, [], replaceDevice);
+  async function postAllBatches(config, aggregated, replaceDevice = false, fullSync = false) {
+    if (aggregated.length === 0) return postReport(config, [], replaceDevice, fullSync);
     let last = {};
     for (let index = 0; index < aggregated.length; index += BATCH_SIZE) {
       last = await postReport(
         config,
         aggregated.slice(index, index + BATCH_SIZE),
-        replaceDevice && index === 0
+        replaceDevice && index === 0,
+        fullSync
       );
     }
     return last;
@@ -2312,7 +2315,8 @@
         if (aggregated.length > 0) clearHistoryCache();
       }
       setStatus("\u6B63\u5728\u4E0A\u62A5 " + aggregated.length + " \u6761\u6A21\u578B\u6C47\u603B\u8BB0\u5F55\u2026", 92);
-      const response = await postAllBatches(config, aggregated, options.forceFull === true);
+      const fullSync = options.forceFull === true;
+      const response = await postAllBatches(config, aggregated, fullSync, fullSync);
       const range = isRangeValue(response.range) ? response.range : config.range;
       const rank = normalizeRank({ ...response, range, lastError: "" });
       saveRank(rank);

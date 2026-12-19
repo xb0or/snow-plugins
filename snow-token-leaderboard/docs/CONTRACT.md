@@ -63,6 +63,11 @@
 - 网页 `mergeModelStats` 合并 token/requests/errors/share，users/activeDays 取最大值，firstDate/lastDate 取极值，cacheHitRate 与 avgTokensPerRequest 重算；展示名取组内 token 最大的原始写法。
 - 模型历史 API 仍返回原始条目，合并只发生在网页展示层。
 
+## 0.10 全量重同步分批修复（v1.5.3）
+
+- 全量重同步按 800 条分批，仅第一批带 `replaceDevice=true`，后续批次带 `fullSync=true`；服务端 `fullSync` 跳过 30 天历史限制。
+- 兼容旧客户端：一次成功的 `replaceDevice` 后 10 分钟内，同设备后续请求自动视为 `fullSync`。
+
 ## 0.9 防作弊与异常标记
 
 - 上报校验：`totalTokens = inputTokens + cacheReadTokens + outputTokens`；`cacheWriteTokens <= inputTokens`；`errors <= requests`；有 Tokens 必须有 requests；单条 20B Tokens / 200k 请求 / 均次 5M；单批单日 20B；单设备单日 20B；单账号单日 50B。

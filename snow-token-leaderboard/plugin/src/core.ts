@@ -750,6 +750,7 @@ export function buildBatchPayload(
     clientSecret: typeof source.clientSecret === "string" ? source.clientSecret : "",
     deviceId: typeof source.deviceId === "string" ? source.deviceId : "legacy",
     replaceDevice: source.replaceDevice === true,
+    fullSync: source.fullSync === true,
     displayName:
       typeof source.displayName === "string" ? source.displayName.trim() : "",
     range: isRangeValue(range) ? range : DEFAULT_RANGE,

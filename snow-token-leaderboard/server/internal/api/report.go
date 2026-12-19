@@ -29,6 +29,7 @@ type reportRequest struct {
 	ClientSecret  string         `json:"clientSecret"`
 	DeviceID      string         `json:"deviceId"`
 	ReplaceDevice bool           `json:"replaceDevice"`
+	FullSync      bool           `json:"fullSync"`
 	DisplayName   string         `json:"displayName"`
 	Range         string         `json:"range"`
 	Records       []reportRecord `json:"records"`
@@ -114,15 +115,23 @@ func (s *server) handleReport(w http.ResponseWriter, r *http.Request) {
 		writeRateLimited(w)
 		return
 	}
+	replaceKey := payload.ClientID + ":" + deviceID
+	if !payload.ReplaceDevice && !payload.FullSync && s.inReplaceWindow(replaceKey, now) {
+		payload.FullSync = true
+	}
 
 	err := s.store.Report(r.Context(), store.ReportInput{
 		ClientID:      payload.ClientID,
 		DeviceID:      deviceID,
 		ReplaceDevice: payload.ReplaceDevice,
+		FullSync:      payload.FullSync,
 		SecretHash:    store.HashSecret(payload.ClientSecret),
 		DisplayName:   displayName,
 		Records:       records,
 	})
+	if err == nil && payload.ReplaceDevice {
+		s.markReplaceWindow(replaceKey, now)
+	}
 	if errors.Is(err, store.ErrInvalidSecret) {
 		writeError(w, http.StatusForbidden, "invalid_secret", "clientSecret 与已注册身份不匹配")
 		return
@@ -255,4 +264,24 @@ func (s *server) rankPayload(r *http.Request, clientID string, rng string, now t
 		}
 	}
 	return view, nil
+}
+
+const replaceWindowTTL = 10 * time.Minute
+
+func (s *server) markReplaceWindow(key string, now time.Time) {
+	s.replaceMu.Lock()
+	defer s.replaceMu.Unlock()
+	for existing, ts := range s.replaceWindow {
+		if now.Sub(ts) > replaceWindowTTL {
+			delete(s.replaceWindow, existing)
+		}
+	}
+	s.replaceWindow[key] = now
+}
+
+func (s *server) inReplaceWindow(key string, now time.Time) bool {
+	s.replaceMu.Lock()
+	defer s.replaceMu.Unlock()
+	ts, ok := s.replaceWindow[key]
+	return ok && now.Sub(ts) <= replaceWindowTTL
 }

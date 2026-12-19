@@ -1775,12 +1775,14 @@ async function postReport(
   config: LeaderboardConfig,
   batch: AggregatedRecord[],
   replaceDevice = false,
+  fullSync = false,
 ): Promise<Record<string, unknown>> {
   const payload = buildBatchPayload(batch, config.range, {
     clientId: config.clientId,
     clientSecret: config.clientSecret,
     deviceId: config.deviceId,
     replaceDevice,
+    fullSync,
     displayName: config.displayName,
   });
   const url = config.serverUrl + "/api/v1/usage/report";
@@ -1818,14 +1820,16 @@ async function postAllBatches(
   config: LeaderboardConfig,
   aggregated: AggregatedRecord[],
   replaceDevice = false,
+  fullSync = false,
 ): Promise<Record<string, unknown>> {
-  if (aggregated.length === 0) return postReport(config, [], replaceDevice);
+  if (aggregated.length === 0) return postReport(config, [], replaceDevice, fullSync);
   let last: Record<string, unknown> = {};
   for (let index = 0; index < aggregated.length; index += BATCH_SIZE) {
     last = await postReport(
       config,
       aggregated.slice(index, index + BATCH_SIZE),
       replaceDevice && index === 0,
+      fullSync,
     );
   }
   return last;
@@ -1890,7 +1894,8 @@ async function runSync(options: { silent?: boolean; forceFull?: boolean } = {}):
       if (aggregated.length > 0) clearHistoryCache();
     }
     setStatus("正在上报 " + aggregated.length + " 条模型汇总记录…", 92);
-    const response = await postAllBatches(config, aggregated, options.forceFull === true);
+    const fullSync = options.forceFull === true;
+    const response = await postAllBatches(config, aggregated, fullSync, fullSync);
     const range = isRangeValue(response.range) ? response.range : config.range;
     const rank = normalizeRank({ ...response, range, lastError: "" });
     saveRank(rank);
