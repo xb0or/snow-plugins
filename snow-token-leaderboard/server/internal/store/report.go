@@ -106,24 +106,6 @@ func (s *Store) Report(ctx context.Context, in ReportInput) error {
 		}
 	}
 
-	if !in.ReplaceDevice && !in.FullSync {
-		var hasRows int
-		if err := tx.QueryRowContext(ctx,
-			`SELECT EXISTS(SELECT 1 FROM usage_daily_models WHERE client_id = ? AND device_id = ?)`,
-			in.ClientID, deviceID,
-		).Scan(&hasRows); err != nil {
-			return fmt.Errorf("check device history: %w", err)
-		}
-		if hasRows == 1 {
-			staleBefore := s.now().AddDate(0, 0, -StaleUploadDays).Format(DateLayout)
-			for _, record := range in.Records {
-				if record.Date < staleBefore {
-					return ErrStaleDate
-				}
-			}
-		}
-	}
-
 	_, err = tx.ExecContext(ctx,
 		`INSERT INTO devices (client_id, device_id, created_at, last_reported_at)
 		 VALUES (?, ?, ?, ?)
@@ -169,9 +151,48 @@ func (s *Store) Report(ctx context.Context, in ReportInput) error {
 		order = append(order, key)
 	}
 
+	if !in.ReplaceDevice && !in.FullSync {
+		var hasRows int
+		if err := tx.QueryRowContext(ctx,
+			`SELECT EXISTS(SELECT 1 FROM usage_daily_models WHERE client_id = ? AND device_id = ?)`,
+			in.ClientID, deviceID,
+		).Scan(&hasRows); err != nil {
+			return fmt.Errorf("check device history: %w", err)
+		}
+		if hasRows == 1 {
+			staleBefore := s.now().AddDate(0, 0, -StaleUploadDays).Format(DateLayout)
+			for key, record := range merged {
+				if record.Date >= staleBefore {
+					continue
+				}
+				var existingTotal, existingInput, existingOutput, existingCacheRead, existingCacheWrite, existingRequests, existingErrors int64
+				err := tx.QueryRowContext(ctx,
+					`SELECT total_tokens, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, requests, errors
+					 FROM usage_daily_models WHERE client_id = ? AND device_id = ? AND date = ? AND model_name = ?`,
+					in.ClientID, deviceID, record.Date, record.ModelName,
+				).Scan(&existingTotal, &existingInput, &existingOutput, &existingCacheRead, &existingCacheWrite, &existingRequests, &existingErrors)
+				if errors.Is(err, sql.ErrNoRows) {
+					return ErrStaleDate
+				}
+				if err != nil {
+					return fmt.Errorf("load stale usage row: %w", err)
+				}
+				if existingTotal != record.TotalTokens || existingInput != record.InputTokens || existingOutput != record.OutputTokens ||
+					existingCacheRead != record.CacheReadTokens || existingCacheWrite != record.CacheWriteTokens ||
+					existingRequests != record.Requests || existingErrors != record.Errors {
+					return ErrStaleDate
+				}
+				delete(merged, key)
+			}
+		}
+	}
+
 	batchByDate := make(map[string]map[string]int64, len(order))
 	for _, key := range order {
-		record := merged[key]
+		record, ok := merged[key]
+		if !ok {
+			continue
+		}
 		models := batchByDate[record.Date]
 		if models == nil {
 			models = make(map[string]int64)
@@ -221,7 +242,10 @@ func (s *Store) Report(ctx context.Context, in ReportInput) error {
 	}
 
 	for _, key := range order {
-		record := merged[key]
+		record, ok := merged[key]
+		if !ok {
+			continue
+		}
 		_, err = tx.ExecContext(ctx,
 			`INSERT INTO usage_daily_models
 				(client_id, device_id, date, model_name, total_tokens, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, requests, errors)

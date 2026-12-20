@@ -2,7 +2,7 @@
 // @name         排行榜徽标
 // @name:en      Token Leaderboard Badge
 // @namespace    kedou
-// @version      1.5.3
+// @version      1.5.4
 // @description  在顶部状态栏居中显示 Snow App Token 用量排行与距上一名差值
 // @author       kedou
 // @license      CC-BY-NC-SA-4.0
@@ -2314,9 +2314,12 @@
         aggregated = buildRecordsFromBreakdown(breakdown.daily, breakdown.models);
         if (aggregated.length > 0) clearHistoryCache();
       }
-      setStatus("\u6B63\u5728\u4E0A\u62A5 " + aggregated.length + " \u6761\u6A21\u578B\u6C47\u603B\u8BB0\u5F55\u2026", 92);
-      const fullSync = options.forceFull === true;
-      const response = await postAllBatches(config, aggregated, fullSync, fullSync);
+      const cutoffDate = todayString(Date.now() - 28 * 864e5);
+      const staleCache = Boolean(hasCache && cache && cache.latestDate && cache.latestDate < cutoffDate);
+      const fullSync = options.forceFull === true || aggregated.length > 0 && (!hasCache || staleCache);
+      const reportAggregated = fullSync ? aggregated : aggregated.filter((row) => row.date >= cutoffDate);
+      setStatus("\u6B63\u5728\u4E0A\u62A5 " + reportAggregated.length + " \u6761\u6A21\u578B\u6C47\u603B\u8BB0\u5F55\u2026", 92);
+      const response = await postAllBatches(config, reportAggregated, fullSync, fullSync);
       const range = isRangeValue(response.range) ? response.range : config.range;
       const rank = normalizeRank({ ...response, range, lastError: "" });
       saveRank(rank);

@@ -1893,9 +1893,14 @@ async function runSync(options: { silent?: boolean; forceFull?: boolean } = {}):
       aggregated = buildRecordsFromBreakdown(breakdown.daily, breakdown.models);
       if (aggregated.length > 0) clearHistoryCache();
     }
-    setStatus("正在上报 " + aggregated.length + " 条模型汇总记录…", 92);
-    const fullSync = options.forceFull === true;
-    const response = await postAllBatches(config, aggregated, fullSync, fullSync);
+    const cutoffDate = todayString(Date.now() - 28 * 86400000);
+    const staleCache = Boolean(hasCache && cache && cache.latestDate && cache.latestDate < cutoffDate);
+    const fullSync = options.forceFull === true || (aggregated.length > 0 && (!hasCache || staleCache));
+    const reportAggregated = fullSync
+      ? aggregated
+      : aggregated.filter((row) => row.date >= cutoffDate);
+    setStatus("正在上报 " + reportAggregated.length + " 条模型汇总记录…", 92);
+    const response = await postAllBatches(config, reportAggregated, fullSync, fullSync);
     const range = isRangeValue(response.range) ? response.range : config.range;
     const rank = normalizeRank({ ...response, range, lastError: "" });
     saveRank(rank);

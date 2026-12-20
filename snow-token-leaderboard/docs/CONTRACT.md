@@ -63,6 +63,11 @@
 - 网页 `mergeModelStats` 合并 token/requests/errors/share，users/activeDays 取最大值，firstDate/lastDate 取极值，cacheHitRate 与 avgTokensPerRequest 重算；展示名取组内 token 最大的原始写法。
 - 模型历史 API 仍返回原始条目，合并只发生在网页展示层。
 
+## 0.11 增量同步修复（v1.5.4）
+
+- 增量同步只上报最近 28 天的记录，不再把全部历史缓存重复发给服务端；无缓存、缓存最新日期早于 28 天或主动全量时走 `fullSync`。
+- 服务端：非全量请求中的 30 天前历史记录，若与现有行完全一致则跳过，不一致或新增则 `stale_date`；设备尚无数据时首次允许全部历史。
+
 ## 0.10 全量重同步分批修复（v1.5.3）
 
 - 全量重同步按 800 条分批，仅第一批带 `replaceDevice=true`，后续批次带 `fullSync=true`；服务端 `fullSync` 跳过 30 天历史限制。

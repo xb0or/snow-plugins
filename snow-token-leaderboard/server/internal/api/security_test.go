@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/kedou/snow-token-leaderboard/internal/store"
 )
@@ -125,6 +126,15 @@ func TestReportFullSyncBatches(t *testing.T) {
 	legacySecond := securityPayload("client-full-sync-batch", secret, "device-full-sync-1", []reportRecord{recordFor(clockNow.AddDate(0, 0, -62).Format(store.DateLayout), 100, 1, 0)})
 	resp, raw = env.postReport(t, legacySecond)
 	expectStatus(t, resp, raw, http.StatusOK, "")
+
+	env.clock.advance(11 * time.Minute)
+	sameOld := securityPayload("client-full-sync-batch", secret, "device-full-sync-1", []reportRecord{recordFor(oldDate, 100, 1, 0)})
+	resp, raw = env.postReport(t, sameOld)
+	expectStatus(t, resp, raw, http.StatusOK, "")
+
+	changedOld := securityPayload("client-full-sync-batch", secret, "device-full-sync-1", []reportRecord{recordFor(oldDate, 200, 1, 0)})
+	resp, raw = env.postReport(t, changedOld)
+	expectStatus(t, resp, raw, http.StatusBadRequest, "stale_date")
 }
 
 func TestLeaderboardFlagsNewAccountAndHighAvg(t *testing.T) {
