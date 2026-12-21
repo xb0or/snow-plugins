@@ -1,5 +1,7 @@
 # Snow App 插件集（by kedou）
 
+[![License: MIT-ODS-1.0](https://img.shields.io/badge/License-MIT--ODS--1.0-4D6BFE?style=flat)](./LICENSE)
+
 以下插件均已上架 [snow-plugin-store](https://github.com/MayDay-wpf/snow-plugin-store) 索引（PR 合并后可一键安装）：
 
 ## 面板插件
@@ -32,4 +34,4 @@
 > 「本地语音服务」的面板插件与客户端脚本**需配合使用**：面板负责起服务与管理模型，
 > 脚本负责录音与朗读。只装其一无法完成语音输入——两者通过 `127.0.0.1:8791` 通信，可独立升级。
 
-零依赖、纯原生 JS + 宿主 React，MIT（例外：snow-annotate-board 内含按 PolyForm Noncommercial 1.0.0 授权的第三方前端代码，仅限非商业用途；snow-fishing 按 CC BY-NC-SA 4.0 发布，非商业且衍生作品需同许可共享，其鱼种数据与鱼体绘制代码移植自 MIT 项目 thank-you-for-the-fish）。
+零依赖、纯原生 JS + 宿主 React，[MIT-ODS-1.0](./LICENSE)（例外：snow-annotate-board 内含按 PolyForm Noncommercial 1.0.0 授权的第三方前端代码，仅限非商业用途；snow-fishing 与 snow-token-leaderboard 按 BY-NC-SA-ODS-1.0 发布，非商业且衍生作品需同许可共享，snow-fishing 的鱼种数据与鱼体绘制代码移植自 MIT 项目 thank-you-for-the-fish）。

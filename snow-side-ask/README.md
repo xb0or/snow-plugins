@@ -177,4 +177,4 @@ disableTools: true
 
 ## 许可证
 
-MIT
+MIT-ODS-1.0

@@ -40,4 +40,4 @@ Snow App 匿名聊天面板插件：接入 [hack.chat](https://hack.chat/)，频
 构建桥：`npx --yes esbuild@0.24.0 bridge.src.mjs --bundle --format=cjs --platform=node --minify --outfile=bridge.cjs`
 （注意必须 `--format=cjs` + `.cjs` 后缀；ESM 格式会破坏 `ws` 内部的 require。）
 
-MIT
+MIT-ODS-1.0

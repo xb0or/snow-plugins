@@ -29,7 +29,7 @@
 - 各技能本体由其作者仓库直接提供；
 - [skills.sh](https://www.skills.sh/) —— The Agent Skills Directory，其技能目录通过公开 sitemap 获取（本插件取热度前列条目）。
 
-上游索引以 MIT 协议发布，本插件同样以 MIT 许可发布。
+上游索引以 MIT 协议发布，本插件以 MIT-ODS-1.0 许可发布。
 
 ## 免责声明
 
@@ -56,4 +56,4 @@ skill-store-plugin/
 
 ## License
 
-MIT
+MIT-ODS-1.0

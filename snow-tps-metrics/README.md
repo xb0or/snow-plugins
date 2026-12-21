@@ -43,4 +43,4 @@ Snow App → 插件 → 插件市场搜索「任务中心」，或从 Release �
 
 ## License
 
-MIT
+MIT-ODS-1.0

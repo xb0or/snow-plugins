@@ -96,7 +96,7 @@ node --check snow-fishing/snow-fishing.user.js
 
 ## 来源与许可
 
-鱼种数据、鱼体绘制与咬钩张力曲线移植自 [AmethystineAlpaca/thank-you-for-the-fish](https://github.com/AmethystineAlpaca/thank-you-for-the-fish)（MIT），只取代码，不引用其位图资源。本插件沿用 CC BY-NC-SA 4.0。
+鱼种数据、鱼体绘制与咬钩张力曲线移植自 [AmethystineAlpaca/thank-you-for-the-fish](https://github.com/AmethystineAlpaca/thank-you-for-the-fish)（MIT），只取代码，不引用其位图资源。本插件沿用 BY-NC-SA-ODS-1.0。
 
 ## 限制
 

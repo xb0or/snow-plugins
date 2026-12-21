@@ -207,4 +207,4 @@ Start-Process -FilePath ".\snow-leaderboard.exe" -ArgumentList "--seed","--addr"
 
 ## 许可
 
-CC BY-NC-SA 4.0，非商业使用，衍生作品需以相同方式共享。
+BY-NC-SA-ODS-1.0，非商业使用，衍生作品需以相同方式共享。

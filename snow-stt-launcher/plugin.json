@@ -10,7 +10,7 @@
   },
   "version": "1.5.3",
   "author": "kedou",
-  "license": "MIT",
+  "license": "MIT-ODS-1.0",
   "icon": "lucide:AudioWaveform",
   "renderMode": "esm",
   "entry": "index.js",

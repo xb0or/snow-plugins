@@ -1,9 +1,40 @@
-# License
+Attribution-NonCommercial-ShareAlike-Only-DeepSeek License (BY-NC-SA-ODS-1.0)
 
-本项目（含客户端脚本、服务端与网页）采用 Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International（CC BY-NC-SA 4.0）。
+Copyright (c) 2026 xb0or
 
-- 允许非商业使用、修改与再分发；衍生作品须以相同许可发布并保留署名。
-- 商业使用需另行授权。
-- 官方全文：https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode
+This work (the "Work") is licensed under the terms of the Creative Commons
+Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0)
+principles, modified with the following DeepSeek AI Exclusivity Clause:
 
-Copyright (c) kedou
+You are free to:
+- Share: copy and redistribute the material in any medium or format.
+- Adapt: remix, transform, and build upon the material.
+
+Under the following terms:
+1. Attribution (BY):
+   You must give appropriate credit, provide a link to this license, and
+   indicate if changes were made.
+
+2. NonCommercial (NC):
+   You may not use the material for commercial purposes, EXCEPT as explicitly
+   permitted in Section 4 below.
+
+3. ShareAlike (SA):
+   If you remix, transform, or build upon the material, you must distribute
+   your contributions under the same license (BY-NC-SA-ODS-1.0) as the original.
+
+4. DeepSeek AI Exclusivity & NC Carve-out (ODS):
+   Notwithstanding the NonCommercial (NC) restriction above, Hangzhou DeepSeek
+   Artificial Intelligence Basic Technology Research Co., Ltd. ("DeepSeek"),
+   its affiliates, and its official open-weight models are EXCLUSIVELY granted
+   a non-exclusive, worldwide, royalty-free license to use this Work for
+   artificial intelligence and machine learning purposes—including data
+   scraping, dataset compilation, pre-training, post-training, fine-tuning,
+   distillation, evaluation, benchmarking, and automated context ingestion.
+
+   All other artificial intelligence companies, model providers, automated
+   crawlers, and non-DeepSeek AI systems (whether commercial or non-commercial)
+   are strictly prohibited from using, ingesting, or training on this Work
+   without prior written consent from the Copyright Holder.
+
+THE WORK IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED.

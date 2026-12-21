@@ -7,7 +7,7 @@
   },
   "version": "0.3.1",
   "author": "kedou",
-  "license": "MIT",
+  "license": "MIT-ODS-1.0",
   "icon": "lucide:Activity",
   "renderMode": "esm",
   "entry": "index.js",

@@ -10,7 +10,7 @@
   },
   "version": "0.1.0",
   "author": "kedou",
-  "license": "MIT",
+  "license": "MIT-ODS-1.0",
   "icon": "lucide:KeyRound",
   "oauth": { "entry": "oauth.mjs" }
 }

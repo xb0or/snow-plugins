@@ -38,7 +38,7 @@
   },
   "version": "0.5.0",
   "author": "kedou",
-  "license": "MIT",
+  "license": "MIT-ODS-1.0",
   "icon": "lucide:MessagesSquare",
   "renderMode": "esm",
   "entry": "index.js",

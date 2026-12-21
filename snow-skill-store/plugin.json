@@ -38,7 +38,7 @@
   },
   "version": "1.2.1",
   "author": "kedou",
-  "license": "MIT",
+  "license": "MIT-ODS-1.0",
   "icon": "lucide:Store",
   "renderMode": "esm",
   "entry": "index.js",
