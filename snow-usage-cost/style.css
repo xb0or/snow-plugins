@@ -1,14 +1,94 @@
-/* 成本核算看板 — 面板样式，选择器统一前缀 .ucx-
-   配色策略：文字颜色一律 inherit 跟随宿主面板，辅助文字用 opacity 压暗；
-   边框/底色用中性 rgba，深浅主题均可读。强调色少量使用。 */
+/* 成本核算看板 — 设计系统与组件样式，选择器统一前缀 .ucx-
+   响应式策略：根节点为尺寸容器（container-type: inline-size），全部断点使用 @container ucx-panel；
+   不使用按窗口宽度求值的 @media（ESM 面板与主窗口同文档，@media 反映窗口而非面板宽度）。
+   主题策略：浅色为默认画布/卡片两级表面；深色跟随宿主 html[data-theme="dark"]，并在宿主未设置时回退 prefers-color-scheme。 */
 
 .ucx-root {
+  container-type: inline-size;
+  container-name: ucx-panel;
+  --ucx-bg: #f6f7f9;
+  --ucx-surface: #ffffff;
+  --ucx-surface-muted: #f1f3f5;
+  --ucx-border: rgba(15, 23, 42, 0.08);
+  --ucx-border-strong: rgba(15, 23, 42, 0.14);
+  --ucx-text: #0f172a;
+  --ucx-text-muted: #64748b;
+  --ucx-accent: #2563eb;
+  --ucx-accent-strong: #1d4ed8;
+  --ucx-accent-soft: rgba(37, 99, 235, 0.08);
+  --ucx-accent-border: rgba(37, 99, 235, 0.22);
+  --ucx-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+  --ucx-shadow-pop: 0 10px 28px rgba(15, 23, 42, 0.14);
+  --ucx-success: #16a34a;
+  --ucx-danger: #dc2626;
+  --ucx-bar-top: #3b82f6;
+  --ucx-bar-bottom: #2563eb;
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  color: inherit;
-  font-size: 13px;
+  gap: 12px;
+  width: 100%;
   min-width: 0;
+  min-height: 100%;
+  padding: 12px 12px 22px;
+  box-sizing: border-box;
+  overflow: visible;
+  background: var(--ucx-bg);
+  color: var(--ucx-text);
+  font-size: 13px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+  color-scheme: light;
+}
+
+.ucx-root *,
+.ucx-root *::before,
+.ucx-root *::after {
+  box-sizing: border-box;
+}
+
+:root[data-theme="dark"] .ucx-root,
+.dark .ucx-root {
+  --ucx-bg: #0e1116;
+  --ucx-surface: #161a21;
+  --ucx-surface-muted: #1e2530;
+  --ucx-border: rgba(255, 255, 255, 0.08);
+  --ucx-border-strong: rgba(255, 255, 255, 0.14);
+  --ucx-text: #e5e7eb;
+  --ucx-text-muted: #94a3b8;
+  --ucx-accent: #60a5fa;
+  --ucx-accent-strong: #3b82f6;
+  --ucx-accent-soft: rgba(96, 165, 250, 0.14);
+  --ucx-accent-border: rgba(96, 165, 250, 0.3);
+  --ucx-shadow: 0 1px 2px rgba(0, 0, 0, 0.24);
+  --ucx-shadow-pop: 0 10px 28px rgba(0, 0, 0, 0.5);
+  --ucx-success: #4ade80;
+  --ucx-danger: #f87171;
+  --ucx-bar-top: #60a5fa;
+  --ucx-bar-bottom: #2563eb;
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .ucx-root {
+    --ucx-bg: #0e1116;
+    --ucx-surface: #161a21;
+    --ucx-surface-muted: #1e2530;
+    --ucx-border: rgba(255, 255, 255, 0.08);
+    --ucx-border-strong: rgba(255, 255, 255, 0.14);
+    --ucx-text: #e5e7eb;
+    --ucx-text-muted: #94a3b8;
+    --ucx-accent: #60a5fa;
+    --ucx-accent-strong: #3b82f6;
+    --ucx-accent-soft: rgba(96, 165, 250, 0.14);
+    --ucx-accent-border: rgba(96, 165, 250, 0.3);
+    --ucx-shadow: 0 1px 2px rgba(0, 0, 0, 0.24);
+    --ucx-shadow-pop: 0 10px 28px rgba(0, 0, 0, 0.5);
+    --ucx-success: #4ade80;
+    --ucx-danger: #f87171;
+    --ucx-bar-top: #60a5fa;
+    --ucx-bar-bottom: #2563eb;
+    color-scheme: dark;
+  }
 }
 
 /* ---------- 头部 ---------- */
@@ -16,121 +96,384 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
   gap: 8px;
+  min-width: 0;
+  padding: 0 2px;
 }
 
 .ucx-title {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
   font-size: 15px;
-  font-weight: 700;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ucx-text);
+}
+
+.ucx-title svg {
+  flex: none;
+  color: var(--ucx-accent);
+}
+
+.ucx-title-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .ucx-header-actions {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
+  gap: 4px;
+  flex: none;
 }
 
-.ucx-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 5px 10px;
-  border: 1px solid rgba(127, 127, 127, 0.38);
-  border-radius: 6px;
-  background: rgba(127, 127, 127, 0.08);
-  color: inherit;
-  font-size: 12px;
-  cursor: pointer;
-  transition: background 0.15s, border-color 0.15s;
-}
-
-.ucx-btn:hover {
-  background: rgba(127, 127, 127, 0.18);
+.ucx-updated {
+  display: none;
+  margin-right: 2px;
+  font-size: 11px;
+  color: var(--ucx-text-muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .ucx-icon-btn {
-  padding: 5px 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ucx-text-muted);
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.ucx-icon-btn:hover:not(:disabled) {
+  background: var(--ucx-surface-muted);
+  color: var(--ucx-text);
+}
+
+.ucx-icon-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--ucx-accent-border);
+}
+
+.ucx-icon-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ucx-export-btn {
+  width: auto;
+  padding: 0 8px;
+  border-color: var(--ucx-border);
+  background: var(--ucx-surface);
+  color: var(--ucx-text);
+}
+
+.ucx-export-btn:hover:not(:disabled) {
+  background: var(--ucx-surface-muted);
+}
+
+.ucx-export-text {
+  display: none;
+}
+
+.ucx-export-wrap {
+  position: relative;
+}
+
+.ucx-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 210px;
+  padding: 10px;
+  border: 1px solid var(--ucx-border-strong);
+  border-radius: 10px;
+  background: var(--ucx-surface);
+  box-shadow: var(--ucx-shadow-pop);
+}
+
+.ucx-popover-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ucx-text-muted);
+  letter-spacing: 0.02em;
+}
+
+.ucx-popover-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ucx-popover-actions .ucx-btn {
+  width: 100%;
+  justify-content: center;
+}
+
+.ucx-popover-row {
+  display: flex;
+  gap: 6px;
+}
+
+.ucx-popover-row .ucx-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0 6px;
+  gap: 4px;
+  font-size: 11px;
+}
+
+.ucx-popover-note {
+  font-size: 10.5px;
+  line-height: 1.45;
+  color: var(--ucx-text-muted);
+}
+
+.ucx-popover-msg {
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.ucx-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ucx-text);
+  cursor: pointer;
+  user-select: none;
+}
+
+.ucx-check input[type="checkbox"] {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--ucx-accent);
+}
+
+/* ---------- 按钮 ---------- */
+.ucx-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--ucx-border-strong);
+  border-radius: 7px;
+  background: var(--ucx-surface);
+  color: var(--ucx-text);
+  font-size: 12px;
+  font-weight: 500;
+  font-family: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.ucx-btn:hover:not(:disabled) {
+  background: var(--ucx-surface-muted);
+}
+
+.ucx-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--ucx-accent-border);
+}
+
+.ucx-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .ucx-primary {
-  background: #3b82f6;
-  border-color: #3b82f6;
-  color: #fff;
+  border-color: var(--ucx-accent);
+  background: var(--ucx-accent);
+  color: #ffffff;
 }
 
-.ucx-primary:hover {
-  background: #2563eb;
+.ucx-primary:hover:not(:disabled) {
+  border-color: var(--ucx-accent-strong);
+  background: var(--ucx-accent-strong);
 }
 
 .ucx-small {
-  padding: 3px 7px;
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 6px;
   font-size: 11px;
 }
 
 /* ---------- 筛选栏 ---------- */
 .ucx-filter-bar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
   gap: 6px;
+  align-items: center;
   min-width: 0;
 }
 
-/* 日期输入：接入宿主主题变量（带回退），color-scheme 让原生日历弹层跟随系统明暗（issue #4） */
+.ucx-filter-left,
+.ucx-filter-right {
+  display: contents;
+}
+
+.ucx-filter-preset {
+  grid-column: 1;
+  grid-row: 1;
+  min-width: 0;
+}
+
+.ucx-filter-profile {
+  grid-column: 2;
+  grid-row: 1;
+  min-width: 0;
+}
+
+.ucx-filter-project {
+  grid-column: 3;
+  grid-row: 1;
+  min-width: 0;
+}
+
+.ucx-filter-conversation {
+  grid-column: 1 / -1;
+  grid-row: 3;
+  min-width: 0;
+}
+
+.ucx-date-range {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+}
+
+.ucx-filter-msg {
+  grid-column: 1 / -1;
+  grid-row: 4;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--ucx-text-muted);
+}
+
+.ucx-filter-preset .ucx-select {
+  width: auto;
+  max-width: none;
+}
+
+.ucx-filter-profile .ucx-select,
+.ucx-filter-project .ucx-select,
+.ucx-filter-conversation .ucx-select {
+  width: 100%;
+  max-width: none;
+}
+
 .ucx-date-input {
-  padding: 4px 6px;
-  border: 1px solid var(--border-color, rgba(127, 127, 127, 0.38));
-  border-radius: var(--radius-md, 5px);
-  background: var(--bg-primary, rgba(127, 127, 127, 0.08));
-  color: var(--text-primary, inherit);
+  height: 30px;
+  width: 122px;
+  min-width: 0;
+  padding: 0 7px;
+  border: 1px solid var(--ucx-border-strong);
+  border-radius: 7px;
+  background: var(--ucx-surface);
+  color: var(--ucx-text);
   font-size: 12px;
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
   color-scheme: light dark;
 }
 
-/* 「全部日期」预设下起止日期不适用：禁用并弱化，避免误改（disabled 由 preset === "all" 控制） */
+.ucx-date-input:focus {
+  outline: none;
+  border-color: var(--ucx-accent);
+  box-shadow: 0 0 0 2px var(--ucx-accent-soft);
+}
+
 .ucx-date-input:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
 
-/* ---------- 自定义下拉（issue #4） ----------
-   button 触发器 + 绝对定位展开面板，替代原生 select；
-   配色接入宿主主题 CSS 变量（--bg-primary / --border-color / --text-primary / --accent-color / --radius-md），
-   变量缺失时回退中性 rgba，保证深浅主题下展开面板均可读。 */
+.ucx-date-range .ucx-date-input {
+  flex: 1 1 0;
+  width: auto;
+}
+
+.ucx-filter-sep {
+  flex: none;
+  color: var(--ucx-text-muted);
+  font-size: 12px;
+}
+
+/* ---------- 自定义下拉 ---------- */
 .ucx-select {
   position: relative;
-  max-width: 200px;
+  max-width: 170px;
   min-width: 0;
 }
 
 .ucx-select-trigger {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
   width: 100%;
-  padding: 4px 8px;
-  border: 1px solid var(--border-color, rgba(127, 127, 127, 0.38));
-  border-radius: var(--radius-md, 5px);
-  background: var(--bg-primary, rgba(127, 127, 127, 0.08));
-  color: var(--text-primary, inherit);
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--ucx-border-strong);
+  border-radius: 7px;
+  background: var(--ucx-surface);
+  color: var(--ucx-text);
   font-size: 12px;
+  font-family: inherit;
   cursor: pointer;
-  transition: border-color 0.15s;
+  transition: border-color 0.15s, box-shadow 0.15s;
 }
 
-.ucx-select-trigger:hover,
+.ucx-select-trigger:hover {
+  border-color: color-mix(in srgb, var(--ucx-accent) 45%, var(--ucx-border-strong));
+}
+
+.ucx-select-trigger:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  background: var(--ucx-surface-muted);
+}
+
+.ucx-select-trigger:disabled:hover {
+  border-color: var(--ucx-border-strong);
+}
+
 .ucx-select-trigger:focus-visible {
-  border-color: var(--accent-color, rgba(127, 127, 127, 0.6));
   outline: none;
+  border-color: var(--ucx-accent);
+  box-shadow: 0 0 0 2px var(--ucx-accent-soft);
 }
 
 .ucx-select-trigger-label {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -139,8 +482,7 @@
 .ucx-select-trigger-icon {
   flex: none;
   display: inline-flex;
-  align-items: center;
-  opacity: 0.7;
+  color: var(--ucx-text-muted);
   transition: transform 0.15s;
 }
 
@@ -152,26 +494,26 @@
   position: absolute;
   top: calc(100% + 4px);
   left: 0;
+  z-index: 35;
   min-width: 100%;
   max-width: 260px;
   max-height: 220px;
   overflow-y: auto;
   padding: 4px;
-  z-index: 30;
-  border: 1px solid var(--border-color, rgba(127, 127, 127, 0.38));
-  border-radius: var(--radius-md, 5px);
-  background: var(--bg-primary, #f5f5f5);
-  color: var(--text-primary, inherit);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+  border: 1px solid var(--ucx-border-strong);
+  border-radius: 8px;
+  background: var(--ucx-surface);
+  color: var(--ucx-text);
+  box-shadow: var(--ucx-shadow-pop);
 }
 
 .ucx-select-item {
   display: flex;
   align-items: center;
-  padding: 5px 8px;
-  border-radius: 4px;
+  padding: 6px 8px;
+  border-radius: 6px;
   font-size: 12px;
-  color: var(--text-primary, inherit);
+  color: var(--ucx-text);
   cursor: pointer;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -179,40 +521,30 @@
 }
 
 .ucx-select-item:hover {
-  background: color-mix(in srgb, var(--accent-color, #3b82f6) 14%, transparent);
+  background: var(--ucx-surface-muted);
 }
 
 .ucx-select-item-active {
-  background: color-mix(in srgb, var(--accent-color, #3b82f6) 20%, transparent);
-  color: var(--accent-color, #3b82f6);
+  background: var(--ucx-accent-soft);
+  color: var(--ucx-accent);
   font-weight: 600;
 }
 
-.ucx-filter-sep {
-  opacity: 0.5;
-}
-
-/* ---------- 自绘 tooltip 浮层 ----------
-   替代原生 title：即时显示、配色可控，与下拉浮层同一套视觉语言。
-   position: fixed 避免被 .ucx-table-wrap 等 overflow 容器裁剪；
-   pointer-events: none 保证浮层不吞掉鼠标事件；left 由 JS 给出中心点，translateX(-50%) 居中。 */
+/* ---------- 自绘 tooltip ---------- */
 .ucx-tooltip {
   position: fixed;
   z-index: 60;
-  /* 宽度必须由内容决定，不能用 auto：宿主祖先若带 transform/filter，fixed 的包含块会被换成该祖先，
-     width:auto 的收缩宽度随之退化成 min-content（实测被压到约 5 个字宽，长文案竖排）。 */
   width: max-content;
-  max-width: min(280px, calc(100vw - 16px));
-  padding: 5px 8px;
-  border: 1px solid var(--border-color, rgba(127, 127, 127, 0.38));
-  border-radius: var(--radius-md, 5px);
-  background: var(--bg-primary, #f5f5f5);
-  color: var(--text-primary, inherit);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+  max-width: min(320px, calc(100vw - 16px));
+  padding: 8px 10px;
+  border: 1px solid var(--ucx-border-strong);
+  border-radius: 8px;
+  background: var(--ucx-surface);
+  color: var(--ucx-text);
+  box-shadow: var(--ucx-shadow-pop);
   font-size: 12px;
-  line-height: 1.5;
-  white-space: normal;
-  /* 用 overflow-wrap 而非 word-break: break-word（后者等价于 overflow-wrap: anywhere，会把 min-content 压到 1 字符） */
+  line-height: 1.55;
+  white-space: pre-line;
   overflow-wrap: break-word;
   pointer-events: none;
   transform: translateX(-50%);
@@ -228,73 +560,367 @@
   }
 }
 
-/* 筛选自动重置等一次性提示（随筛选栏排布，不占独立行） */
-.ucx-filter-msg {
-  font-size: 11px;
-  flex-basis: 100%;
-  line-height: 1.5;
+/* ---------- 状态 / 文本 ---------- */
+.ucx-state {
+  padding: 16px 14px;
+  border: 1px dashed var(--ucx-border-strong);
+  border-radius: 10px;
+  background: var(--ucx-surface);
+  color: var(--ucx-text-muted);
+  text-align: center;
+  font-size: 12px;
 }
 
-/* ---------- 汇总卡 ---------- */
+.ucx-err {
+  color: var(--ucx-danger);
+}
+
+.ucx-ok {
+  color: var(--ucx-success);
+}
+
+.ucx-muted {
+  color: var(--ucx-text-muted);
+}
+
+.ucx-hint {
+  font-size: 11px;
+  line-height: 1.55;
+  color: var(--ucx-text-muted);
+}
+
+/* ---------- KPI 卡片 ---------- */
 .ucx-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  min-width: 0;
 }
 
 .ucx-card {
-  border: 1px solid rgba(127, 127, 127, 0.3);
-  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
   padding: 10px 12px;
-  background: rgba(127, 127, 127, 0.07);
+  border: 1px solid var(--ucx-border);
+  border-radius: 10px;
+  background: var(--ucx-surface);
+  box-shadow: var(--ucx-shadow);
+}
+
+.ucx-card-cost {
+  grid-column: 1 / -1;
+}
+
+.ucx-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
 }
 
 .ucx-card-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 11px;
-  opacity: 0.72;
+  color: var(--ucx-text-muted);
+}
+
+.ucx-card-value-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin-top: 2px;
 }
 
 .ucx-card-value {
-  margin-top: 3px;
-  font-size: 18px;
+  margin-top: 2px;
+  font-size: 16px;
   font-weight: 700;
-  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  color: var(--ucx-text);
+}
+
+.ucx-card-value-row .ucx-card-value {
+  margin-top: 0;
+}
+
+.ucx-card-cost .ucx-card-value {
+  font-size: 22px;
+  font-weight: 700;
 }
 
 .ucx-card-sub {
-  margin-top: 2px;
-  font-size: 11px;
-  opacity: 0.72;
-}
-
-.ucx-card-accent .ucx-card-value {
-  color: #22c55e;
+  margin-top: 3px;
+  font-size: 10px;
+  line-height: 1.35;
+  color: var(--ucx-text-muted);
+  white-space: normal;
+  word-break: keep-all;
 }
 
 .ucx-card-danger .ucx-card-value {
-  color: #ef4444;
+  color: var(--ucx-danger);
 }
 
-/* ---------- 区块 / 表格 ---------- */
+.ucx-dot {
+  display: inline-block;
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.ucx-dot-ok {
+  background: var(--ucx-success);
+}
+
+.ucx-dot-muted {
+  background: var(--ucx-border-strong);
+}
+
+.ucx-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.ucx-badge-soft {
+  background: var(--ucx-accent-soft);
+  color: var(--ucx-accent);
+}
+
+.ucx-badge-currency {
+  background: var(--ucx-surface-muted);
+  color: var(--ucx-text-muted);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.ucx-badge-source {
+  height: 16px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--ucx-surface-muted);
+  color: var(--ucx-text-muted);
+  font-size: 10px;
+}
+
+/* ---------- 区块卡片 ---------- */
 .ucx-section {
-  border: 1px solid rgba(127, 127, 127, 0.3);
-  border-radius: 8px;
-  padding: 12px;
-  background: rgba(127, 127, 127, 0.05);
   min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--ucx-border);
+  border-radius: 10px;
+  background: var(--ucx-surface);
+  box-shadow: var(--ucx-shadow);
 }
 
 .ucx-section-title {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-weight: 700;
+  min-width: 0;
   margin-bottom: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ucx-text);
 }
 
-/* 窄面板下表格区域自身横向滚动，不撑开卡片与面板 */
+.ucx-section-title svg {
+  flex: none;
+  color: var(--ucx-text-muted);
+}
+
+.ucx-section-title-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ucx-info {
+  margin-left: auto;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  color: var(--ucx-text-muted);
+  opacity: 0.8;
+  cursor: help;
+}
+
+/* ---------- 每日成本柱状图 ---------- */
+.ucx-chart {
+  --ucx-chart-yaxis-w: 40px;
+  --ucx-chart-track-h: 148px;
+  --ucx-chart-value-h: 16px;
+  --ucx-chart-label-h: 18px;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ucx-chart-body {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ucx-chart-yaxis {
+  flex: none;
+  width: var(--ucx-chart-yaxis-w);
+  padding-top: var(--ucx-chart-value-h);
+  box-sizing: content-box;
+}
+
+.ucx-chart-yaxis-inner {
+  position: relative;
+  height: var(--ucx-chart-track-h);
+}
+
+.ucx-chart-ytick {
+  position: absolute;
+  right: 0;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--ucx-text-muted);
+  white-space: nowrap;
+}
+
+.ucx-chart-cols {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  gap: clamp(1px, 0.5cqw, 6px);
+  padding: 0 16px;
+}
+
+.ucx-chart-grid {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: var(--ucx-chart-value-h);
+  height: var(--ucx-chart-track-h);
+  pointer-events: none;
+}
+
+.ucx-chart-gridline {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px dashed var(--ucx-border);
+}
+
+.ucx-chart-baseline {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  border-top: 1px solid var(--ucx-border-strong);
+}
+
+.ucx-chart-col {
+  position: relative;
+  z-index: 1;
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 56px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  border-radius: 6px;
+  transition: background 0.12s;
+}
+
+.ucx-chart-col:hover {
+  background: var(--ucx-accent-soft);
+}
+
+.ucx-chart-value-slot {
+  height: var(--ucx-chart-value-h);
+  overflow: visible;
+}
+
+.ucx-chart-track {
+  position: relative;
+  height: var(--ucx-chart-track-h);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  overflow: visible;
+}
+
+.ucx-chart-bar {
+  width: 100%;
+  max-width: 36px;
+  min-height: 3px;
+  border-radius: 4px 4px 0 0;
+  background: linear-gradient(180deg, var(--ucx-bar-top) 0%, var(--ucx-bar-bottom) 100%);
+  transition: height 0.2s, opacity 0.12s;
+}
+
+.ucx-chart-bar-empty {
+  min-height: 0;
+  background: var(--ucx-border-strong);
+}
+
+.ucx-chart-cols:hover .ucx-chart-bar {
+  opacity: 0.45;
+}
+
+.ucx-chart-cols .ucx-chart-col:hover .ucx-chart-bar {
+  opacity: 1;
+}
+
+.ucx-chart-bar-label {
+  display: none;
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0 2px;
+  border-radius: 2px;
+  background: var(--ucx-surface);
+  font-size: 10px;
+  line-height: 1.1;
+  color: var(--ucx-text-muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.ucx-chart-xlabel {
+  width: 100%;
+  height: var(--ucx-chart-label-h);
+  line-height: var(--ucx-chart-label-h);
+  overflow: visible;
+  text-align: center;
+  white-space: nowrap;
+  font-size: 10px;
+  color: var(--ucx-text-muted);
+}
+
+/* ---------- 表格（模型成本 / 单价设置） ---------- */
 .ucx-table-wrap {
+  max-width: 100%;
   overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  scroll-behavior: smooth;
 }
 
 .ucx-table {
@@ -305,107 +931,353 @@
 
 .ucx-table th,
 .ucx-table td {
+  padding: 9px 8px;
   text-align: left;
-  padding: 6px 8px;
-  border-bottom: 1px solid rgba(127, 127, 127, 0.24);
+  vertical-align: middle;
   white-space: nowrap;
+  border-bottom: 1px solid var(--ucx-border);
 }
 
-.ucx-table th {
-  opacity: 0.8;
-  font-weight: 600;
+.ucx-table thead th {
+  padding: 8px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ucx-text-muted);
+  background: var(--ucx-surface-muted);
+  border-bottom: 1px solid var(--ucx-border);
+}
+
+.ucx-table thead th:first-child {
+  border-top-left-radius: 6px;
+  border-bottom-left-radius: 6px;
+}
+
+.ucx-table thead th:last-child {
+  border-top-right-radius: 6px;
+  border-bottom-right-radius: 6px;
+}
+
+.ucx-table tbody tr {
+  transition: background 0.12s;
 }
 
 .ucx-table tbody tr:hover {
-  background: rgba(127, 127, 127, 0.1);
+  background: var(--ucx-surface-muted);
 }
 
-.ucx-model-cell {
-  max-width: 220px;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.ucx-table tbody tr:last-child td {
+  border-bottom: none;
 }
 
-.ucx-price-src {
-  display: inline-block;
-  margin-left: 6px;
-  padding: 0 5px;
-  border: 1px solid rgba(127, 127, 127, 0.4);
-  border-radius: 8px;
-  font-size: 10px;
-  opacity: 0.75;
-  vertical-align: 1px;
+.ucx-num {
+  text-align: right !important;
+  font-variant-numeric: tabular-nums;
 }
 
 .ucx-right {
   text-align: right !important;
 }
 
+.ucx-model-cell {
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ucx-model-name {
+  vertical-align: middle;
+  font-weight: 500;
+}
+
+.ucx-model-cell .ucx-badge-source {
+  margin-left: 6px;
+  vertical-align: 1px;
+}
+
 .ucx-cost {
   font-variant-numeric: tabular-nums;
-  font-weight: 700;
+  font-weight: 600;
+}
+
+.ucx-cost-table td {
+  height: 42px;
+  padding: 6px 8px;
+}
+
+.ucx-cost-table th:first-child,
+.ucx-cost-table td:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background: var(--ucx-surface);
+}
+
+.ucx-cost-table thead th:first-child {
+  background: var(--ucx-surface-muted);
+}
+
+.ucx-cost-table tbody tr:hover td:first-child {
+  background: var(--ucx-surface-muted);
 }
 
 .ucx-total-row td {
-  border-top: 2px solid rgba(127, 127, 127, 0.45);
-  font-weight: 700;
+  background: var(--ucx-surface-muted);
+  border-top: 1px solid var(--ucx-border-strong);
+  border-bottom: none;
+  font-weight: 600;
 }
 
-/* ---------- 每日条形图 ---------- */
-.ucx-chart {
-  position: relative; /* 标签绝对定位的参照容器（修复 4：宽度感知） */
+.ucx-total-row td:first-child {
+  background: var(--ucx-surface-muted);
+}
+
+.ucx-cost-amount {
+  line-height: 1.15;
+}
+
+.ucx-cost-meter {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-}
-
-.ucx-chart-bars {
-  display: flex;
   align-items: flex-end;
   gap: 2px;
-  height: 120px;
+  margin-top: 2px;
 }
 
-.ucx-chart-col {
-  flex: 1 1 0;
-  min-width: 0;
-  display: flex;
-  align-items: flex-end;
-  height: 100%;
+.ucx-cost-share {
+  font-size: 9px;
+  line-height: 1;
+  color: var(--ucx-text-muted);
 }
 
-.ucx-chart-bar {
+.ucx-cost-track {
   width: 100%;
-  background: #3b82f6;
-  border-radius: 2px 2px 0 0;
-  min-height: 0;
-  transition: height 0.2s;
+  min-width: 56px;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--ucx-surface-muted);
+  overflow: hidden;
 }
 
-.ucx-chart-bar-empty {
-  background: rgba(127, 127, 127, 0.3);
+.ucx-cost-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--ucx-bar-top), var(--ucx-bar-bottom));
 }
 
-.ucx-chart-labels {
-  position: relative;
-  height: 15px;
-  font-size: 10px;
+/* ---------- 窄屏模型明细（分割列表 + 3 列指标网格） ---------- */
+.ucx-mlist {
+  display: none;
+  flex-direction: column;
+  min-width: 0;
 }
 
-/* 标签绝对定位于对应柱子中心（首个左对齐 / 末个右对齐由内联 style 控制），
-   允许跨列宽完整显示 MM-DD，不再被列宽裁剪（issue #6） */
-.ucx-chart-label {
-  position: absolute;
-  top: 0;
+.ucx-mlist-item {
+  min-width: 0;
+  padding: 12px 0;
+  border-top: 1px solid var(--ucx-border);
+}
+
+.ucx-mlist-item:first-child {
+  padding-top: 2px;
+  border-top: none;
+}
+
+.ucx-mlist-item:last-child {
+  padding-bottom: 2px;
+}
+
+.ucx-mlist-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ucx-mlist-title {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ucx-mlist-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--ucx-text);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.ucx-mlist-cost {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  flex: none;
+}
+
+.ucx-mlist-amount {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--ucx-accent);
   white-space: nowrap;
-  opacity: 0.72;
 }
 
-/* ---------- 单价设置 ---------- */
+.ucx-mlist-share {
+  font-size: 10.5px;
+  color: var(--ucx-text-muted);
+  white-space: nowrap;
+}
+
+.ucx-mlist-bar {
+  width: 100%;
+  height: 3px;
+  margin: 8px 0;
+  border-radius: 999px;
+  background: var(--ucx-surface-muted);
+  overflow: hidden;
+}
+
+.ucx-mlist-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--ucx-bar-top), var(--ucx-bar-bottom));
+}
+
+.ucx-mlist-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 10px;
+  min-width: 0;
+}
+
+.ucx-mlist-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ucx-mlist-metric-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10px;
+  line-height: 1.3;
+  color: var(--ucx-text-muted);
+}
+
+.ucx-mlist-metric-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--ucx-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.ucx-mlist-total {
+  min-width: 0;
+  margin-top: 2px;
+  padding: 12px 0 2px;
+  border-top: 1px solid var(--ucx-border-strong);
+}
+
+.ucx-mlist-total .ucx-mlist-top {
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.ucx-mlist-total .ucx-mlist-amount {
+  color: var(--ucx-text);
+}
+
+/* ---------- 单价设置手风琴 ---------- */
+.ucx-price-section {
+  padding: 0;
+  overflow: hidden;
+}
+
+.ucx-accordion-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 11px 14px;
+  border: 0;
+  background: transparent;
+  color: var(--ucx-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ucx-accordion-head:hover {
+  background: var(--ucx-surface-muted);
+}
+
+.ucx-accordion-head:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--ucx-accent-border);
+}
+
+.ucx-accordion-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.ucx-accordion-title svg {
+  flex: none;
+  color: var(--ucx-text-muted);
+}
+
+.ucx-accordion-meta {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  color: var(--ucx-text-muted);
+}
+
+.ucx-accordion-hint {
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.ucx-chevron {
+  flex: none;
+  color: var(--ucx-text-muted);
+  transition: transform 0.18s ease;
+}
+
+.ucx-chevron-open {
+  transform: rotate(180deg);
+}
+
+.ucx-price-body {
+  padding: 12px 14px 14px;
+  border-top: 1px solid var(--ucx-border);
+}
+
 .ucx-price-wrap {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  min-width: 0;
 }
 
 .ucx-price-toolbar {
@@ -419,108 +1291,499 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  opacity: 0.85;
+  font-size: 12px;
+  color: var(--ucx-text-muted);
+}
+
+.ucx-currency-label {
+  white-space: nowrap;
 }
 
 .ucx-currency-input,
 .ucx-price-input {
-  padding: 4px 6px;
-  border: 1px solid rgba(127, 127, 127, 0.38);
-  border-radius: 5px;
-  background: rgba(127, 127, 127, 0.08);
-  color: inherit;
+  height: 30px;
+  padding: 0 7px;
+  border: 1px solid var(--ucx-border-strong);
+  border-radius: 7px;
+  background: var(--ucx-surface);
+  color: var(--ucx-text);
   font-size: 12px;
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.ucx-currency-input {
+  width: 56px;
+  text-align: center;
+}
+
+.ucx-currency-input:focus,
+.ucx-price-input:focus {
+  outline: none;
+  border-color: var(--ucx-accent);
+  box-shadow: 0 0 0 2px var(--ucx-accent-soft);
 }
 
 .ucx-price-input {
-  width: 76px;
+  width: 84px;
+  text-align: right;
+}
+
+.ucx-price-cell {
+  padding: 5px 6px;
+}
+
+.ucx-official-price {
+  font-size: 11.5px;
+  color: var(--ucx-text-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .ucx-price-default-row td {
-  opacity: 0.8;
+  color: var(--ucx-text-muted);
 }
 
-/* ---------- 状态 / 提示 / 导出 ---------- */
-.ucx-state {
-  padding: 14px;
-  border: 1px dashed rgba(127, 127, 127, 0.4);
-  border-radius: 8px;
-  text-align: center;
-  opacity: 0.75;
+.ucx-price-table-wrap {
+  display: block;
 }
 
-.ucx-err {
-  color: #ef4444;
-  opacity: 1;
+.ucx-price-list {
+  display: none;
+  flex-direction: column;
+  min-width: 0;
 }
 
-.ucx-ok {
-  color: #22c55e;
-  opacity: 1;
+.ucx-pitem {
+  min-width: 0;
+  padding: 10px 0;
+  border-top: 1px solid var(--ucx-border);
 }
 
-.ucx-muted {
-  opacity: 0.72;
+.ucx-pitem:first-child {
+  padding-top: 2px;
+  border-top: none;
 }
 
-.ucx-updated {
-  font-size: 11px;
+.ucx-pitem:last-child {
+  padding-bottom: 2px;
 }
 
-.ucx-hint {
-  font-size: 11px;
-  opacity: 0.72;
-  line-height: 1.6;
-}
-
-.ucx-export-bar {
+.ucx-pitem-head {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px;
+  min-width: 0;
+  margin-bottom: 8px;
 }
 
-.ucx-check {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
+.ucx-pitem-name {
+  flex: 1 1 auto;
+  min-width: 0;
   font-size: 12px;
+  font-weight: 600;
+  color: var(--ucx-text);
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
-.ucx-footer {
-  font-size: 11px;
+.ucx-pitem-reset {
+  flex: none;
+  margin-left: auto;
+}
+
+.ucx-pitem-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 10px;
+  min-width: 0;
+}
+
+.ucx-pfield {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.ucx-pfield-label {
+  font-size: 10px;
+  line-height: 1.3;
+  color: var(--ucx-text-muted);
+  white-space: nowrap;
+}
+
+.ucx-pfield .ucx-price-input {
+  width: 100%;
+}
+
+.ucx-pvalue {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: 30px;
+  padding: 4px;
+  font-size: 11.5px;
+  line-height: 1.25;
+  color: var(--ucx-text-muted);
+  text-align: right;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 底部口径说明 ---------- */
+.ucx-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 2px 2px 0;
+}
+
+.ucx-notes-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: var(--ucx-text-muted);
+  font: inherit;
+  font-size: 11.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ucx-notes-head:hover {
+  color: var(--ucx-text);
+}
+
+.ucx-notes-head:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--ucx-accent-border);
+  border-radius: 6px;
+}
+
+.ucx-notes-head svg:first-child {
+  flex: none;
+}
+
+.ucx-notes-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ucx-notes-body {
+  padding: 12px 14px;
+  border: 1px solid var(--ucx-border);
+  border-radius: 10px;
+  background: var(--ucx-surface);
+  box-shadow: var(--ucx-shadow);
+}
+
+.ucx-notes-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ucx-notes-list li {
+  position: relative;
+  padding-left: 12px;
+  font-size: 11.5px;
   line-height: 1.6;
-  opacity: 0.72;
-  border-top: 1px solid rgba(127, 127, 127, 0.3);
-  padding-top: 8px;
+  color: var(--ucx-text-muted);
+  overflow-wrap: break-word;
 }
 
-/* ---------- 移动端适配 ---------- */
-@media (max-width: 640px) {
+.ucx-notes-list li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.62em;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--ucx-accent);
+  opacity: 0.75;
+}
+
+/* ---------- 宽屏：筛选单行、头部时间与导出文字、柱顶标签、5 列 KPI ---------- */
+@container ucx-panel (min-width: 680px) {
+  .ucx-filter-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px 8px;
+  }
+
+  .ucx-filter-left,
+  .ucx-filter-right {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .ucx-filter-right {
+    flex: 0 1 auto;
+    flex-wrap: nowrap;
+  }
+
+  .ucx-filter-profile,
+  .ucx-filter-project,
+  .ucx-filter-conversation {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+
+  .ucx-filter-preset .ucx-select {
+    width: auto;
+    max-width: 140px;
+  }
+
+  .ucx-filter-profile .ucx-select,
+  .ucx-filter-project .ucx-select {
+    width: auto;
+    max-width: 170px;
+  }
+
+  .ucx-filter-conversation .ucx-select {
+    width: auto;
+    max-width: 240px;
+  }
+
+  .ucx-filter-conversation .ucx-select-dropdown {
+    left: auto;
+    right: 0;
+    max-width: 320px;
+  }
+
+  .ucx-date-range {
+    width: auto;
+    flex: none;
+  }
+
+  .ucx-date-range .ucx-date-input {
+    flex: none;
+    width: 122px;
+  }
+
+  .ucx-filter-msg {
+    flex-basis: 100%;
+  }
+
+  .ucx-updated {
+    display: inline-block;
+  }
+
+  .ucx-export-text {
+    display: inline;
+  }
+}
+
+@container ucx-panel (min-width: 720px) {
+  .ucx-chart-bar-label {
+    display: block;
+  }
+}
+
+@container ucx-panel (min-width: 760px) {
   .ucx-cards {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: 1.25fr repeat(4, 1fr);
+    gap: 10px;
+  }
+
+  .ucx-card {
+    padding: 12px 14px;
+  }
+
+  .ucx-card-cost {
+    grid-column: auto;
   }
 
   .ucx-card-value {
-    font-size: 15px;
+    font-size: 18px;
   }
 
-  .ucx-section {
-    padding: 10px;
+  .ucx-card-cost .ucx-card-value {
+    font-size: 24px;
+  }
+
+  .ucx-card-sub {
+    font-size: 11px;
+  }
+}
+
+@container ucx-panel (max-width: 719px) {
+  .ucx-chart {
+    --ucx-chart-value-h: 6px;
+  }
+}
+
+/* 520–679px：价格表紧凑化，模型表单元格收紧 */
+@container ucx-panel (min-width: 520px) and (max-width: 679px) {
+  .ucx-price-input {
+    width: 68px;
+  }
+
+  .ucx-price-table th,
+  .ucx-price-table td {
+    padding: 6px 5px;
+    font-size: 11px;
+  }
+
+  .ucx-price-table .ucx-model-cell {
+    max-width: 130px;
   }
 
   .ucx-table th,
   .ucx-table td {
-    padding: 5px 6px;
+    padding: 8px 6px;
+  }
+}
+
+/* ---------- 窄侧边栏（容器宽度 <= 519px） ---------- */
+@container ucx-panel (max-width: 519px) {
+  .ucx-header {
+    gap: 6px;
+  }
+
+  .ucx-title {
+    gap: 6px;
+    font-size: 15px;
+  }
+
+  .ucx-cards {
+    gap: 8px;
+  }
+
+  .ucx-card {
+    padding: 10px 12px;
+  }
+
+  .ucx-card-cost .ucx-card-value {
+    font-size: 22px;
+  }
+
+  .ucx-card-value {
+    font-size: 16px;
+  }
+
+  .ucx-card-sub {
+    font-size: 10px;
+  }
+
+  .ucx-section {
+    padding: 12px;
+  }
+
+  .ucx-section-title {
+    margin-bottom: 8px;
+    font-size: 12.5px;
+  }
+
+  .ucx-filter-bar {
+    gap: 6px;
+  }
+
+  .ucx-date-range {
+    gap: 5px;
+  }
+
+  .ucx-date-input {
+    padding: 0 5px;
     font-size: 11px;
   }
 
-  .ucx-model-cell {
-    max-width: 120px;
+  .ucx-select-trigger {
+    padding: 0 7px;
+    font-size: 11px;
   }
 
-  .ucx-chart-bars {
-    height: 90px;
-    gap: 1px;
+  .ucx-chart {
+    --ucx-chart-yaxis-w: 34px;
+    --ucx-chart-track-h: 104px;
+    --ucx-chart-value-h: 4px;
+    --ucx-chart-label-h: 16px;
+  }
+
+  .ucx-chart-cols {
+    gap: clamp(1px, 0.4cqw, 3px);
+    padding: 0 14px;
+  }
+
+  .ucx-chart-col {
+    max-width: 40px;
+  }
+
+  .ucx-chart-bar {
+    max-width: 28px;
+  }
+
+  .ucx-chart-ytick {
+    font-size: 10px;
+  }
+
+  .ucx-chart-xlabel {
+    font-size: 9.5px;
+  }
+
+  .ucx-cost-table-wrap {
+    display: none;
+  }
+
+  .ucx-mlist {
+    display: flex;
+  }
+
+  .ucx-price-table-wrap {
+    display: none;
+  }
+
+  .ucx-price-list {
+    display: flex;
+  }
+
+  .ucx-filter-preset .ucx-select-dropdown {
+    max-width: 180px;
+  }
+
+  .ucx-filter-profile .ucx-select-dropdown {
+    left: 0;
+    max-width: 200px;
+  }
+
+  .ucx-filter-project .ucx-select-dropdown {
+    left: auto;
+    right: 0;
+    max-width: 200px;
+  }
+
+  .ucx-filter-conversation .ucx-select-dropdown {
+    left: 0;
+    right: 0;
+    max-width: none;
+  }
+
+  .ucx-price-section .ucx-accordion-head {
+    padding: 11px 12px;
+  }
+
+  .ucx-price-body {
+    padding: 12px;
+  }
+
+  .ucx-notes-body {
+    padding: 12px;
   }
 }

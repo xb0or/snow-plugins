@@ -1,15 +1,15 @@
 {
   "id": "com.seagull.usage-cost",
   "author": "kedou",
-  "version": "1.2.4",
+  "version": "1.7.0",
   "entry": "index.js",
   "name": {
     "default": "Usage Cost",
     "zh-CN": "成本核算看板"
   },
   "description": {
-    "default": "Estimate API usage cost from usage statistics with configurable per-model prices.",
-    "zh-CN": "读取使用量统计，按可配置的单价估算各模型 API 使用成本，支持汇总看板、每日成本条形图与 CSV 导出。"
+    "default": "Estimate API usage cost from usage statistics with official pricing for popular models, fuzzy model-name matching, project/conversation filtering (including sub-agent and swarm child chats), a refined responsive dashboard, and config backup export.",
+    "zh-CN": "读取使用量统计，按主流模型官方价与模糊匹配估算各模型 API 使用成本，支持按项目与项目内会话（含子代理/蜂群子会话）筛选，提供 KPI 概览、每日成本柱状图、模型明细、可折叠单价设置、配置备份与 CSV 导出。"
   },
   "icon": "lucide:CircleDollarSign",
   "locales": {
@@ -28,7 +28,7 @@
     }
   ],
   "privacy": {
-    "scopes": ["usage", "network"],
-    "note": "读取用量统计（token 与请求数）用于本地成本核算（usage）；在用户点击同步时通过 api.net.fetch 拉取 OpenRouter 模型刊例价与美元汇率（network）。单价表保存在插件本地存储，不上传。"
+    "scopes": ["usage", "network", "conversations"],
+    "note": "读取用量统计（token 与请求数）用于本地成本核算（usage）；读取当前项目会话列表与父子关系用于按会话（含子代理/蜂群子会话）筛选（conversations）；在用户点击同步时通过 api.net.fetch 拉取 OpenRouter 模型刊例价与美元汇率（network）。单价表与筛选条件保存在插件本地存储，不上传。"
   }
 }
