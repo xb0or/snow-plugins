@@ -1,6 +1,7 @@
 import type {
   AggregatedRecord,
   HistoryCache,
+  HourlyBucket,
   LeaderboardConfig,
   PillPosition,
   RangeOption,
@@ -61,6 +62,8 @@ export const DEFAULT_CONFIG: LeaderboardConfig = {
 };
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+const HOUR_PATTERN = /^\d{4}-\d{2}-\d{2} (?:[01]\d|2[0-3])$/;
 
 const memoryStorage = new Map<string, string>();
 
@@ -682,6 +685,30 @@ function compareAggregated(a: AggregatedRecord, b: AggregatedRecord): number {
   return 0;
 }
 
+export function aggregateHourlyRecords(records: readonly UsageRecord[]): HourlyBucket[] {
+  if (!Array.isArray(records)) return [];
+  const map = new Map<string, HourlyBucket>();
+  for (const record of records) {
+    if (!isRecord(record)) continue;
+    const createdAt = typeof record.createdAt === "string" ? record.createdAt.trim().replace("T", " ") : "";
+    const hour = createdAt.slice(0, 13);
+    if (!HOUR_PATTERN.test(hour)) continue;
+    const hostInput = toInt(record.inputTokens);
+    const output = toInt(record.outputTokens);
+    const total = isFiniteNumber(record.totalTokens) ? toInt(record.totalTokens) : hostInput + output;
+    const existing = map.get(hour);
+    if (existing) {
+      existing.totalTokens += total;
+      existing.requests += 1;
+    } else {
+      map.set(hour, { hour, totalTokens: total, requests: 1 });
+    }
+  }
+  return Array.from(map.values()).sort((left, right) =>
+    left.hour < right.hour ? -1 : left.hour > right.hour ? 1 : 0,
+  );
+}
+
 export function buildRecordsFromBreakdown(
   daily: readonly unknown[],
   models: readonly unknown[],
@@ -745,6 +772,19 @@ export function buildBatchPayload(
       errors: toInt(record.errors),
     });
   }
+  const payloadHourly: HourlyBucket[] = [];
+  if (Array.isArray(source.hourly)) {
+    for (const item of source.hourly) {
+      if (!isRecord(item)) continue;
+      const hour = typeof item.hour === "string" ? item.hour : "";
+      if (!HOUR_PATTERN.test(hour)) continue;
+      payloadHourly.push({
+        hour,
+        totalTokens: toInt(item.totalTokens),
+        requests: toInt(item.requests),
+      });
+    }
+  }
   return {
     clientId: typeof source.clientId === "string" ? source.clientId : "",
     clientSecret: typeof source.clientSecret === "string" ? source.clientSecret : "",
@@ -755,6 +795,7 @@ export function buildBatchPayload(
       typeof source.displayName === "string" ? source.displayName.trim() : "",
     range: isRangeValue(range) ? range : DEFAULT_RANGE,
     records: payloadRecords,
+    hourly: payloadHourly.length > 0 ? payloadHourly : undefined,
   };
 }
 

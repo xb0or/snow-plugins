@@ -63,6 +63,11 @@
 - 网页 `mergeModelStats` 合并 token/requests/errors/share，users/activeDays 取最大值，firstDate/lastDate 取极值，cacheHitRate 与 avgTokensPerRequest 重算；展示名取组内 token 最大的原始写法。
 - 模型历史 API 仍返回原始条目，合并只发生在网页展示层。
 
+## 0.12 每小时趋势（v1.6.0）
+
+- 上报 `hourly`：可选数组 `{hour:"YYYY-MM-DD HH", totalTokens, requests}`，最多 72 条，限最近 7 天；按设备覆盖写入 `usage_hourly`。
+- 排行榜响应每项新增 `hourly`：近 24 小时每小时 Tokens 数组，长度 24，索引 0 最旧、23 当前小时，多设备 SUM，无数据为 0。
+
 ## 0.11 增量同步修复（v1.5.4）
 
 - 增量同步只上报最近 28 天的记录，不再把全部历史缓存重复发给服务端；无缓存、缓存最新日期早于 28 天或主动全量时走 `fullSync`。

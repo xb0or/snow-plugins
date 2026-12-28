@@ -174,6 +174,11 @@ Start-Process -FilePath ".\snow-leaderboard.exe" -ArgumentList "--seed","--addr"
 - 上报按 IP 与 clientId 双限流；请求体上限 8 MiB；数值与日期严格校验。
 - Fly 部署令牌只在本机 flyctl 中使用，不写入脚本或仓库；脚本内的 `clientSecret` 是每客户端自动生成的鉴权密钥。
 
+### 每小时趋势
+
+- 插件每次同步读取最近 48 小时 `usage.records`，按本地小时聚合后随首批上报 `hourly`；服务端按设备覆盖保存，保留 7 天。
+- 排行榜接口为每位用户返回近 24 小时 `hourly`（24 个整数，多设备求和），网页在用户行、移动卡片和领奖台显示每小时趋势柱状图，悬停单柱显示该小时 Tokens。
+
 ### 安全边界（已验证）
 
 - 鉴权：`clientId` 首次上报自动注册，`clientSecret` 只存 SHA-256 域分离哈希；用公开的 `clientId` 配错误 secret 写入返回 403，无法覆盖他人记录。
@@ -207,4 +212,4 @@ Start-Process -FilePath ".\snow-leaderboard.exe" -ArgumentList "--seed","--addr"
 
 ## 许可
 
-BY-NC-SA-ODS-1.0，非商业使用，衍生作品需以相同方式共享。
+CC BY-NC-SA 4.0，非商业使用，衍生作品需以相同方式共享。

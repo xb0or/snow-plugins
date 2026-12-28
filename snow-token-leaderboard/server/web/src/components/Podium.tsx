@@ -5,6 +5,7 @@ import type { StylePreset } from '../hooks/useUiPreferences';
 import { avatarColor, avatarInitial } from '../lib/avatar';
 import { formatExact, formatPercent, formatRank, formatTokens } from '../lib/format';
 import { ModelBadge } from './ModelBadge';
+import { HourlySparkline } from './HourlySparkline';
 import { Skeleton } from './ui';
 
 interface PodiumProps {
@@ -96,6 +97,7 @@ export function Podium({ items, loading, preset, me, onSelectUser }: PodiumProps
                 </span>
               </div>
               <ModelBadge model={item.topModel} variant="plain" />
+              <HourlySparkline values={item.hourly} className="mt-0.5" />
             </button>
           );
         })}
@@ -172,6 +174,8 @@ export function Podium({ items, loading, preset, me, onSelectUser }: PodiumProps
                 style={{ width: `${sharePct}%` }}
               />
             </div>
+
+            <HourlySparkline values={item.hourly} className="mt-1.5" />
 
             <div className="mt-2 flex max-w-full justify-center">
               <ModelBadge model={item.topModel} />

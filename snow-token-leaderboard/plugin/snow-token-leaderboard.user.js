@@ -2,7 +2,7 @@
 // @name         排行榜徽标
 // @name:en      Token Leaderboard Badge
 // @namespace    kedou
-// @version      1.5.4
+// @version      1.6.0
 // @description  在顶部状态栏居中显示 Snow App Token 用量排行与距上一名差值
 // @author       kedou
 // @license      CC-BY-NC-SA-4.0
@@ -58,6 +58,7 @@
     enableEffects: true
   };
   var DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+  var HOUR_PATTERN = /^\d{4}-\d{2}-\d{2} (?:[01]\d|2[0-3])$/;
   var memoryStorage = /* @__PURE__ */ new Map();
   var storageBroken = false;
   function storageAvailable() {
@@ -551,6 +552,29 @@
     if (a.modelName !== b.modelName) return a.modelName < b.modelName ? -1 : 1;
     return 0;
   }
+  function aggregateHourlyRecords(records) {
+    if (!Array.isArray(records)) return [];
+    const map = /* @__PURE__ */ new Map();
+    for (const record of records) {
+      if (!isRecord(record)) continue;
+      const createdAt = typeof record.createdAt === "string" ? record.createdAt.trim().replace("T", " ") : "";
+      const hour = createdAt.slice(0, 13);
+      if (!HOUR_PATTERN.test(hour)) continue;
+      const hostInput = toInt(record.inputTokens);
+      const output = toInt(record.outputTokens);
+      const total = isFiniteNumber(record.totalTokens) ? toInt(record.totalTokens) : hostInput + output;
+      const existing = map.get(hour);
+      if (existing) {
+        existing.totalTokens += total;
+        existing.requests += 1;
+      } else {
+        map.set(hour, { hour, totalTokens: total, requests: 1 });
+      }
+    }
+    return Array.from(map.values()).sort(
+      (left, right) => left.hour < right.hour ? -1 : left.hour > right.hour ? 1 : 0
+    );
+  }
   function buildRecordsFromBreakdown(daily, models) {
     const modelTotals = /* @__PURE__ */ new Map();
     for (const raw of models) {
@@ -606,6 +630,19 @@
         errors: toInt(record.errors)
       });
     }
+    const payloadHourly = [];
+    if (Array.isArray(source.hourly)) {
+      for (const item of source.hourly) {
+        if (!isRecord(item)) continue;
+        const hour = typeof item.hour === "string" ? item.hour : "";
+        if (!HOUR_PATTERN.test(hour)) continue;
+        payloadHourly.push({
+          hour,
+          totalTokens: toInt(item.totalTokens),
+          requests: toInt(item.requests)
+        });
+      }
+    }
     return {
       clientId: typeof source.clientId === "string" ? source.clientId : "",
       clientSecret: typeof source.clientSecret === "string" ? source.clientSecret : "",
@@ -614,7 +651,8 @@
       fullSync: source.fullSync === true,
       displayName: typeof source.displayName === "string" ? source.displayName.trim() : "",
       range: isRangeValue(range) ? range : DEFAULT_RANGE,
-      records: payloadRecords
+      records: payloadRecords,
+      hourly: payloadHourly.length > 0 ? payloadHourly : void 0
     };
   }
   function defaultSleep(ms) {
@@ -2152,6 +2190,57 @@
       return { daily, models };
     });
   }
+  function hourKeyFromMs(ms) {
+    const date = new Date(ms);
+    const hh = String(date.getHours()).padStart(2, "0");
+    return todayString(date) + " " + hh;
+  }
+  async function getRecentHourlyBuckets() {
+    const metadata = snow.metadata;
+    if (!metadata) return [];
+    const cutoffHour = hourKeyFromMs(Date.now() - 48 * 36e5);
+    let stopped = false;
+    const records = await readAllUsageRecords(
+      async (offset, limit) => {
+        if (stopped) return { items: [] };
+        const result = await metadata.get(["usage"], {
+          params: { limit, offset }
+        });
+        const payload = isPlainObject(result) ? result : {};
+        const denied = payload.denied;
+        if (Array.isArray(denied) && denied.indexOf("usage") >= 0) {
+          throw new Error("usage \u6570\u636E\u57DF\u672A\u6388\u6743");
+        }
+        const domains = isPlainObject(payload.domains) ? payload.domains : {};
+        const usage = isPlainObject(domains.usage) ? domains.usage : null;
+        if (!usage) throw new Error("usage \u6570\u636E\u4E0D\u53EF\u7528");
+        const recordsObj = isPlainObject(usage.records) ? usage.records : null;
+        if (!recordsObj) throw new Error("usage.records \u4E0D\u53EF\u7528");
+        const rawItems = Array.isArray(recordsObj.items) ? recordsObj.items : [];
+        const total = typeof recordsObj.total === "number" ? recordsObj.total : void 0;
+        const filtered = [];
+        for (const item of rawItems) {
+          const createdAt = typeof item?.createdAt === "string" ? item.createdAt.trim().replace("T", " ") : "";
+          const hour = createdAt.slice(0, 13);
+          if (/^\d{4}-\d{2}-\d{2} \d{2}$/.test(hour) && hour < cutoffHour) {
+            stopped = true;
+            break;
+          }
+          filtered.push(item);
+        }
+        if (stopped) {
+          return { items: filtered, total: offset + filtered.length };
+        }
+        return { items: filtered, total };
+      },
+      {
+        pageSize: 2e3,
+        max: 12e3,
+        sleep: () => new Promise((resolve) => setTimeout(resolve, 5))
+      }
+    );
+    return aggregateHourlyRecords(records);
+  }
   function pickFetch() {
     if (typeof fetch === "function") {
       return (url, init) => fetch(url, init);
@@ -2204,14 +2293,15 @@
     if (!isPlainObject(data)) throw new Error("\u670D\u52A1\u7AEF\u54CD\u5E94\u4E0D\u662F\u5408\u6CD5 JSON");
     return data;
   }
-  async function postReport(config, batch, replaceDevice = false, fullSync = false) {
+  async function postReport(config, batch, replaceDevice = false, fullSync = false, hourly) {
     const payload = buildBatchPayload(batch, config.range, {
       clientId: config.clientId,
       clientSecret: config.clientSecret,
       deviceId: config.deviceId,
       replaceDevice,
       fullSync,
-      displayName: config.displayName
+      displayName: config.displayName,
+      hourly
     });
     const url = config.serverUrl + "/api/v1/usage/report";
     const fetchImpl = pickFetch();
@@ -2243,15 +2333,16 @@
     }
     return readResponse(response);
   }
-  async function postAllBatches(config, aggregated, replaceDevice = false, fullSync = false) {
-    if (aggregated.length === 0) return postReport(config, [], replaceDevice, fullSync);
+  async function postAllBatches(config, aggregated, replaceDevice = false, fullSync = false, hourly) {
+    if (aggregated.length === 0) return postReport(config, [], replaceDevice, fullSync, hourly);
     let last = {};
     for (let index = 0; index < aggregated.length; index += BATCH_SIZE) {
       last = await postReport(
         config,
         aggregated.slice(index, index + BATCH_SIZE),
         replaceDevice && index === 0,
-        fullSync
+        fullSync,
+        index === 0 ? hourly : void 0
       );
     }
     return last;
@@ -2319,7 +2410,13 @@
       const fullSync = options.forceFull === true || aggregated.length > 0 && (!hasCache || staleCache);
       const reportAggregated = fullSync ? aggregated : aggregated.filter((row) => row.date >= cutoffDate);
       setStatus("\u6B63\u5728\u4E0A\u62A5 " + reportAggregated.length + " \u6761\u6A21\u578B\u6C47\u603B\u8BB0\u5F55\u2026", 92);
-      const response = await postAllBatches(config, reportAggregated, fullSync, fullSync);
+      let hourly = [];
+      try {
+        hourly = await getRecentHourlyBuckets();
+      } catch {
+        hourly = [];
+      }
+      const response = await postAllBatches(config, reportAggregated, fullSync, fullSync, hourly);
       const range = isRangeValue(response.range) ? response.range : config.range;
       const rank = normalizeRank({ ...response, range, lastError: "" });
       saveRank(rank);

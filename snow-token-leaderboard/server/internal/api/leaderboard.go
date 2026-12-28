@@ -26,6 +26,7 @@ type leaderboardItemView struct {
 	TopModel         string   `json:"topModel"`
 	LastReportedAt   string   `json:"lastReportedAt"`
 	Flags            []string `json:"flags,omitempty"`
+	Hourly           []int64  `json:"hourly"`
 }
 
 type leaderboardResponse struct {
@@ -88,8 +89,29 @@ func (s *server) handleLeaderboard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	hourKeys := make([]string, 24)
+	for index := 0; index < 24; index++ {
+		hourKeys[index] = now.Add(-time.Duration(23-index) * time.Hour).Format("2006-01-02 15")
+	}
+	clientIDs := make([]string, 0, len(pageData.Items))
+	for _, item := range pageData.Items {
+		clientIDs = append(clientIDs, item.ClientID)
+	}
+	hourlyMap, err := s.store.HourlyByClients(r.Context(), clientIDs, hourKeys)
+	if err != nil {
+		slog.Error("query hourly usage failed", "error", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "服务端内部错误")
+		return
+	}
+
 	items := make([]leaderboardItemView, 0, len(pageData.Items))
 	for _, item := range pageData.Items {
+		hourly := make([]int64, len(hourKeys))
+		if buckets := hourlyMap[item.ClientID]; buckets != nil {
+			for index, key := range hourKeys {
+				hourly[index] = buckets[key]
+			}
+		}
 		items = append(items, leaderboardItemView{
 			Rank:             item.Rank,
 			ClientID:         item.ClientID,
@@ -105,6 +127,7 @@ func (s *server) handleLeaderboard(w http.ResponseWriter, r *http.Request) {
 			TopModel:         item.TopModel,
 			LastReportedAt:   item.LastReportedAt,
 			Flags:            leaderboardFlags(item, now),
+			Hourly:           hourly,
 		})
 	}
 

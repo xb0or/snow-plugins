@@ -41,6 +41,12 @@ func (s *Store) Retire(ctx context.Context, in RetireInput) error {
 		return fmt.Errorf("delete device usage: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx,
+		`DELETE FROM usage_hourly WHERE client_id = ? AND device_id = ?`,
+		in.ClientID, in.DeviceID,
+	); err != nil {
+		return fmt.Errorf("delete device hourly usage: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx,
 		`DELETE FROM devices WHERE client_id = ? AND device_id = ?`,
 		in.ClientID, in.DeviceID,
 	); err != nil {
@@ -50,8 +56,9 @@ func (s *Store) Retire(ctx context.Context, in RetireInput) error {
 	var remaining int
 	if err := tx.QueryRowContext(ctx,
 		`SELECT (SELECT COUNT(*) FROM devices WHERE client_id = ?)
-		      + (SELECT COUNT(*) FROM usage_daily_models WHERE client_id = ?)`,
-		in.ClientID, in.ClientID,
+		      + (SELECT COUNT(*) FROM usage_daily_models WHERE client_id = ?)
+		      + (SELECT COUNT(*) FROM usage_hourly WHERE client_id = ?)`,
+		in.ClientID, in.ClientID, in.ClientID,
 	).Scan(&remaining); err != nil {
 		return fmt.Errorf("count remaining device data: %w", err)
 	}

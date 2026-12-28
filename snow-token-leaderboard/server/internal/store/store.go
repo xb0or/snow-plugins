@@ -113,6 +113,16 @@ func (s *Store) migrate(ctx context.Context) error {
 			PRIMARY KEY (client_id, device_id, date, model_name),
 			FOREIGN KEY (client_id) REFERENCES users(client_id) ON DELETE CASCADE
 		)`,
+		`CREATE TABLE IF NOT EXISTS usage_hourly (
+			client_id TEXT NOT NULL,
+			device_id TEXT NOT NULL,
+			hour_key TEXT NOT NULL,
+			total_tokens INTEGER NOT NULL DEFAULT 0,
+			requests INTEGER NOT NULL DEFAULT 0,
+			PRIMARY KEY (client_id, device_id, hour_key),
+			FOREIGN KEY (client_id) REFERENCES users(client_id) ON DELETE CASCADE
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_usage_hourly_client_hour ON usage_hourly(client_id, hour_key)`,
 	}
 	for _, statement := range statements {
 		if _, err := s.db.ExecContext(ctx, statement); err != nil {

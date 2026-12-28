@@ -2,6 +2,7 @@ import {
   DEFAULT_SERVER_URL,
   EVENTS,
   RANGES,
+  aggregateHourlyRecords,
   aggregateRecords,
   buildBatchPayload,
   buildRecordsFromBreakdown,
@@ -43,6 +44,7 @@ import {
 } from "./core";
 import type {
   AggregatedRecord,
+  HourlyBucket,
   LeaderboardConfig,
   PillPosition,
   RangeValue,
@@ -1705,6 +1707,59 @@ function getUsageBreakdown(): Promise<{ daily: unknown[]; models: unknown[] }> {
     });
 }
 
+function hourKeyFromMs(ms: number): string {
+  const date = new Date(ms);
+  const hh = String(date.getHours()).padStart(2, "0");
+  return todayString(date) + " " + hh;
+}
+
+async function getRecentHourlyBuckets(): Promise<HourlyBucket[]> {
+  const metadata = snow.metadata;
+  if (!metadata) return [];
+  const cutoffHour = hourKeyFromMs(Date.now() - 48 * 3600000);
+  let stopped = false;
+  const records = await readAllUsageRecords(
+    async (offset: number, limit: number): Promise<UsagePage> => {
+      if (stopped) return { items: [] };
+      const result = await metadata.get(["usage"], {
+        params: { limit, offset },
+      });
+      const payload = isPlainObject(result) ? result : {};
+      const denied = payload.denied;
+      if (Array.isArray(denied) && denied.indexOf("usage") >= 0) {
+        throw new Error("usage 数据域未授权");
+      }
+      const domains = isPlainObject(payload.domains) ? payload.domains : {};
+      const usage = isPlainObject(domains.usage) ? domains.usage : null;
+      if (!usage) throw new Error("usage 数据不可用");
+      const recordsObj = isPlainObject(usage.records) ? usage.records : null;
+      if (!recordsObj) throw new Error("usage.records 不可用");
+      const rawItems = Array.isArray(recordsObj.items) ? (recordsObj.items as UsageRecord[]) : [];
+      const total = typeof recordsObj.total === "number" ? recordsObj.total : undefined;
+      const filtered: UsageRecord[] = [];
+      for (const item of rawItems) {
+        const createdAt = typeof item?.createdAt === "string" ? item.createdAt.trim().replace("T", " ") : "";
+        const hour = createdAt.slice(0, 13);
+        if (/^\d{4}-\d{2}-\d{2} \d{2}$/.test(hour) && hour < cutoffHour) {
+          stopped = true;
+          break;
+        }
+        filtered.push(item);
+      }
+      if (stopped) {
+        return { items: filtered, total: offset + filtered.length };
+      }
+      return { items: filtered, total };
+    },
+    {
+      pageSize: 2000,
+      max: 12000,
+      sleep: () => new Promise((resolve) => setTimeout(resolve, 5)),
+    },
+  );
+  return aggregateHourlyRecords(records);
+}
+
 function pickFetch(): (url: string, init: Record<string, unknown>) => Promise<unknown> {
   if (typeof fetch === "function") {
     return (url, init) => fetch(url, init as RequestInit);
@@ -1776,6 +1831,7 @@ async function postReport(
   batch: AggregatedRecord[],
   replaceDevice = false,
   fullSync = false,
+  hourly?: HourlyBucket[],
 ): Promise<Record<string, unknown>> {
   const payload = buildBatchPayload(batch, config.range, {
     clientId: config.clientId,
@@ -1784,6 +1840,7 @@ async function postReport(
     replaceDevice,
     fullSync,
     displayName: config.displayName,
+    hourly,
   });
   const url = config.serverUrl + "/api/v1/usage/report";
   const fetchImpl = pickFetch();
@@ -1821,8 +1878,9 @@ async function postAllBatches(
   aggregated: AggregatedRecord[],
   replaceDevice = false,
   fullSync = false,
+  hourly?: HourlyBucket[],
 ): Promise<Record<string, unknown>> {
-  if (aggregated.length === 0) return postReport(config, [], replaceDevice, fullSync);
+  if (aggregated.length === 0) return postReport(config, [], replaceDevice, fullSync, hourly);
   let last: Record<string, unknown> = {};
   for (let index = 0; index < aggregated.length; index += BATCH_SIZE) {
     last = await postReport(
@@ -1830,6 +1888,7 @@ async function postAllBatches(
       aggregated.slice(index, index + BATCH_SIZE),
       replaceDevice && index === 0,
       fullSync,
+      index === 0 ? hourly : undefined,
     );
   }
   return last;
@@ -1900,7 +1959,13 @@ async function runSync(options: { silent?: boolean; forceFull?: boolean } = {}):
       ? aggregated
       : aggregated.filter((row) => row.date >= cutoffDate);
     setStatus("正在上报 " + reportAggregated.length + " 条模型汇总记录…", 92);
-    const response = await postAllBatches(config, reportAggregated, fullSync, fullSync);
+    let hourly: HourlyBucket[] = [];
+    try {
+      hourly = await getRecentHourlyBuckets();
+    } catch {
+      hourly = [];
+    }
+    const response = await postAllBatches(config, reportAggregated, fullSync, fullSync, hourly);
     const range = isRangeValue(response.range) ? response.range : config.range;
     const rank = normalizeRank({ ...response, range, lastError: "" });
     saveRank(rank);

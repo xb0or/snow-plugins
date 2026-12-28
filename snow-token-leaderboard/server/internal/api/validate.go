@@ -27,6 +27,8 @@ var clientIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{8,64}$`)
 
 var datePattern = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
 
+var hourKeyPattern = regexp.MustCompile(`^\d{4}-\d{2}-\d{2} (?:[01]\d|2[0-3])$`)
+
 func validClientID(value string) bool {
 	return clientIDPattern.MatchString(value)
 }

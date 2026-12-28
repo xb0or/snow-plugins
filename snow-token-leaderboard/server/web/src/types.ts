@@ -56,6 +56,7 @@ export interface LeaderboardItem {
   topModel: string;
   lastReportedAt: string;
   flags?: string[];
+  hourly?: number[];
 }
 
 export interface LeaderboardResponse {

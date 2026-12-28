@@ -33,6 +33,12 @@ type Record struct {
 	Errors           int64
 }
 
+type HourlyRecord struct {
+	HourKey     string
+	TotalTokens int64
+	Requests    int64
+}
+
 type ReportInput struct {
 	ClientID      string
 	DeviceID      string
@@ -41,6 +47,7 @@ type ReportInput struct {
 	SecretHash    string
 	DisplayName   string
 	Records       []Record
+	Hourly        []HourlyRecord
 }
 
 func (s *Store) Report(ctx context.Context, in ReportInput) error {
@@ -263,6 +270,39 @@ func (s *Store) Report(ctx context.Context, in ReportInput) error {
 		)
 		if err != nil {
 			return fmt.Errorf("upsert usage row: %w", err)
+		}
+	}
+
+	if len(in.Hourly) > 0 {
+		if _, err := tx.ExecContext(ctx,
+			`DELETE FROM usage_hourly WHERE client_id = ? AND device_id = ?`,
+			in.ClientID, deviceID,
+		); err != nil {
+			return fmt.Errorf("replace device hourly rows: %w", err)
+		}
+		hourlyMerged := make(map[string]HourlyRecord, len(in.Hourly))
+		for _, item := range in.Hourly {
+			previous := hourlyMerged[item.HourKey]
+			previous.HourKey = item.HourKey
+			previous.TotalTokens += item.TotalTokens
+			previous.Requests += item.Requests
+			hourlyMerged[item.HourKey] = previous
+		}
+		for _, item := range hourlyMerged {
+			if _, err := tx.ExecContext(ctx,
+				`INSERT INTO usage_hourly (client_id, device_id, hour_key, total_tokens, requests)
+				 VALUES (?, ?, ?, ?, ?)`,
+				in.ClientID, deviceID, item.HourKey, item.TotalTokens, item.Requests,
+			); err != nil {
+				return fmt.Errorf("insert hourly row: %w", err)
+			}
+		}
+		hourlyCutoff := s.now().AddDate(0, 0, -7).Format("2006-01-02 15")
+		if _, err := tx.ExecContext(ctx,
+			`DELETE FROM usage_hourly WHERE hour_key < ?`,
+			hourlyCutoff,
+		); err != nil {
+			return fmt.Errorf("prune hourly rows: %w", err)
 		}
 	}
 

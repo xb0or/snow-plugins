@@ -78,6 +78,12 @@ export interface AggregatedRecord {
   errors: number;
 }
 
+export interface HourlyBucket {
+  hour: string;
+  totalTokens: number;
+  requests: number;
+}
+
 export interface ReportPayload {
   clientId: string;
   clientSecret: string;
@@ -87,6 +93,7 @@ export interface ReportPayload {
   displayName: string;
   range: RangeValue;
   records: AggregatedRecord[];
+  hourly?: HourlyBucket[];
 }
 
 export interface ReportIdentity {
@@ -96,6 +103,7 @@ export interface ReportIdentity {
   replaceDevice?: boolean;
   fullSync?: boolean;
   displayName?: string;
+  hourly?: HourlyBucket[];
 }
 
 export interface ValidationErrors {

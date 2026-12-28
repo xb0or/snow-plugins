@@ -4,7 +4,9 @@ import {
   DEFAULT_CONFIG,
   DEFAULT_SERVER_URL,
   RANGES,
+  aggregateHourlyRecords,
   aggregateRecords,
+  buildBatchPayload,
   buildRecordsFromBreakdown,
   buildReportPayload,
   clampInterval,
@@ -783,4 +785,30 @@ test("mergeAggregatedHistory 保留缓存当天并覆盖同键", () => {
   assert.equal(merged.length, 3);
   assert.equal(merged.find((item) => item.date === "2026-12-14" && item.modelName === "a")?.totalTokens, 150);
   assert.equal(mergeAggregatedHistory(cached, [], "2026-12-14").length, 2);
+});
+
+test("aggregateHourlyRecords 按本地小时聚合且缺 totalTokens 用 input+output", () => {
+  const buckets = aggregateHourlyRecords([
+    { createdAt: "2026-12-27 23:05:00", inputTokens: 100, outputTokens: 20 },
+    { createdAt: "2026-12-27T23:30:00", inputTokens: 50, outputTokens: 0, totalTokens: 70 },
+    { createdAt: "2026-12-28 00:10:00", inputTokens: 10, outputTokens: 5 },
+    { createdAt: "bad" },
+  ]);
+  assert.deepEqual(buckets, [
+    { hour: "2026-12-27 23", totalTokens: 190, requests: 2 },
+    { hour: "2026-12-28 00", totalTokens: 15, requests: 1 },
+  ]);
+});
+
+test("buildBatchPayload 携带合法 hourly 并过滤非法", () => {
+  const payload = buildBatchPayload([], "7d", {
+    clientId: "client-12345678",
+    clientSecret: "secret-1234567890",
+    hourly: [
+      { hour: "2026-12-28 04", totalTokens: 123, requests: 2 },
+      { hour: "2026-12-28 25", totalTokens: 1, requests: 1 },
+    ],
+  });
+  assert.equal(payload.hourly?.length, 1);
+  assert.equal(payload.hourly?.[0].totalTokens, 123);
 });

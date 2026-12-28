@@ -24,15 +24,22 @@ type reportRecord struct {
 	Errors           json.Number `json:"errors"`
 }
 
+type hourlyReportItem struct {
+	Hour        string      `json:"hour"`
+	TotalTokens json.Number `json:"totalTokens"`
+	Requests    json.Number `json:"requests"`
+}
+
 type reportRequest struct {
-	ClientID      string         `json:"clientId"`
-	ClientSecret  string         `json:"clientSecret"`
-	DeviceID      string         `json:"deviceId"`
-	ReplaceDevice bool           `json:"replaceDevice"`
-	FullSync      bool           `json:"fullSync"`
-	DisplayName   string         `json:"displayName"`
-	Range         string         `json:"range"`
-	Records       []reportRecord `json:"records"`
+	ClientID      string             `json:"clientId"`
+	ClientSecret  string             `json:"clientSecret"`
+	DeviceID      string             `json:"deviceId"`
+	ReplaceDevice bool               `json:"replaceDevice"`
+	FullSync      bool               `json:"fullSync"`
+	DisplayName   string             `json:"displayName"`
+	Range         string             `json:"range"`
+	Records       []reportRecord     `json:"records"`
+	Hourly        []hourlyReportItem `json:"hourly"`
 }
 
 func (s *server) handleReport(w http.ResponseWriter, r *http.Request) {
@@ -100,6 +107,11 @@ func (s *server) handleReport(w http.ResponseWriter, r *http.Request) {
 		}
 		records = append(records, record)
 	}
+	hourly, code, message := buildHourly(payload.Hourly, now)
+	if code != "" {
+		writeError(w, http.StatusBadRequest, code, message)
+		return
+	}
 
 	batchByDate := make(map[string]int64, len(records))
 	for _, record := range records {
@@ -128,6 +140,7 @@ func (s *server) handleReport(w http.ResponseWriter, r *http.Request) {
 		SecretHash:    store.HashSecret(payload.ClientSecret),
 		DisplayName:   displayName,
 		Records:       records,
+		Hourly:        hourly,
 	})
 	if err == nil && payload.ReplaceDevice {
 		s.markReplaceWindow(replaceKey, now)
@@ -208,6 +221,49 @@ func buildRecord(raw reportRecord, maxDate string, index int) (store.Record, str
 	}
 	return record, "", ""
 }
+
+func buildHourly(raw []hourlyReportItem, now time.Time) ([]store.HourlyRecord, string, string) {
+	if len(raw) == 0 {
+		return nil, "", ""
+	}
+	if len(raw) > maxHourlyItems {
+		return nil, "invalid_hourly", fmt.Sprintf("hourly 最多 %d 条", maxHourlyItems)
+	}
+	oldest := now.AddDate(0, 0, -7)
+	newest := now.Add(2 * time.Hour)
+	records := make([]store.HourlyRecord, 0, len(raw))
+	for index, item := range raw {
+		if !hourKeyPattern.MatchString(item.Hour) {
+			return nil, "invalid_hour", fmt.Sprintf("hourly[%d].hour 必须为 YYYY-MM-DD HH", index)
+		}
+		parsedHour, err := time.ParseInLocation("2006-01-02 15", item.Hour, now.Location())
+		if err != nil {
+			return nil, "invalid_hour", fmt.Sprintf("hourly[%d].hour 不是合法小时", index)
+		}
+		if parsedHour.Before(oldest) || parsedHour.After(newest) {
+			return nil, "invalid_hour", fmt.Sprintf("hourly[%d].hour 超出最近 7 天范围", index)
+		}
+		totalTokens, ok := parseCount(item.TotalTokens)
+		if !ok || totalTokens > maxRecordTokens {
+			return nil, "invalid_hourly", fmt.Sprintf("hourly[%d].totalTokens 必须为 0 到 20B 的整数", index)
+		}
+		requests, ok := parseCount(item.Requests)
+		if !ok || requests > maxRecordRequests {
+			return nil, "invalid_hourly", fmt.Sprintf("hourly[%d].requests 必须为 0 到 200000 的整数", index)
+		}
+		if totalTokens > 0 && requests == 0 {
+			return nil, "invalid_hourly", fmt.Sprintf("hourly[%d] 有 Tokens 时必须提供 requests", index)
+		}
+		records = append(records, store.HourlyRecord{
+			HourKey:     item.Hour,
+			TotalTokens: totalTokens,
+			Requests:    requests,
+		})
+	}
+	return records, "", ""
+}
+
+const maxHourlyItems = 72
 
 type prevUserView struct {
 	DisplayName string `json:"displayName"`

@@ -6,6 +6,7 @@ import { formatDateTime, formatExact, formatPercent, formatRank, formatTokens, t
 import { avatarColor, avatarInitial } from '../lib/avatar';
 import { PAGE_SIZE } from '../lib/constants';
 import { ModelBadge } from './ModelBadge';
+import { HourlySparkline } from './HourlySparkline';
 import { EmptyState, Skeleton } from './ui';
 
 function FlagBadges({ flags }: { flags?: string[] }) {
@@ -291,7 +292,10 @@ export function LeaderboardTable({
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <ModelBadge model={item.topModel} />
+                <div className="flex items-center gap-2">
+                  <HourlySparkline values={item.hourly} />
+                  <ModelBadge model={item.topModel} />
+                </div>
                 <div className="flex items-center gap-2 font-mono text-[11px] tabular-nums">
                   <span className={`rounded-full px-2 py-0.5 ${cacheHitBadgeClass(item.cacheHitRate)}`}>
                     命中 {formatPercent(item.cacheHitRate, 1)}
@@ -366,23 +370,26 @@ export function LeaderboardTable({
                     <span className={rankBadgeClass(item.rank)}>{formatRank(item.rank)}</span>
                   </td>
                   <td className={`max-w-[220px] px-3 ${cellPadY}`}>
-                    <div className="flex min-w-0 items-center gap-2">
-                      <span
-                        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white"
-                        style={{ backgroundColor: avatarColor(item.clientId || item.displayName) }}
-                        aria-hidden="true"
-                      >
-                        {avatarInitial(item.displayName)}
-                      </span>
-                      <span className="truncate font-medium text-ink" title={item.displayName}>
-                        {item.displayName || '未命名用户'}
-                      </span>
-                      <FlagBadges flags={item.flags} />
-                      {isMe ? (
-                        <span className="shrink-0 rounded bg-accent/15 px-1.5 py-0.5 text-[10px] font-medium text-accent">
-                          我
+                    <div className="flex min-w-0 flex-col gap-1">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span
+                          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white"
+                          style={{ backgroundColor: avatarColor(item.clientId || item.displayName) }}
+                          aria-hidden="true"
+                        >
+                          {avatarInitial(item.displayName)}
                         </span>
-                      ) : null}
+                        <span className="truncate font-medium text-ink" title={item.displayName}>
+                          {item.displayName || '未命名用户'}
+                        </span>
+                        <FlagBadges flags={item.flags} />
+                        {isMe ? (
+                          <span className="shrink-0 rounded bg-accent/15 px-1.5 py-0.5 text-[10px] font-medium text-accent">
+                            我
+                          </span>
+                        ) : null}
+                      </div>
+                      <HourlySparkline values={item.hourly} className="pl-9" />
                     </div>
                   </td>
                   <td className={`px-3 ${cellPadY} text-right`}>
