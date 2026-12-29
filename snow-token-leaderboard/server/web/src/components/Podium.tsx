@@ -4,15 +4,29 @@ import type { LeaderboardItem } from '../types';
 import type { StylePreset } from '../hooks/useUiPreferences';
 import { avatarColor, avatarInitial } from '../lib/avatar';
 import { formatExact, formatPercent, formatRank, formatTokens } from '../lib/format';
+import { costTooltip, formatCost, type UserCostEstimate } from '../lib/pricing';
 import { ModelBadge } from './ModelBadge';
 import { HourlySparkline } from './HourlySparkline';
 import { Skeleton } from './ui';
+
+function PodiumCost({ estimate }: { estimate?: UserCostEstimate | null }) {
+  if (!estimate) return null;
+  return (
+    <span
+      className="cursor-help font-mono text-[11px] text-muted tabular-nums"
+      title={costTooltip(estimate)}
+    >
+      估算 {formatCost(estimate.total)}
+    </span>
+  );
+}
 
 interface PodiumProps {
   items: LeaderboardItem[];
   loading: boolean;
   preset: StylePreset;
   me: string | null;
+  costs?: Record<string, UserCostEstimate | null>;
   onSelectUser: (item: LeaderboardItem) => void;
 }
 
@@ -44,7 +58,7 @@ function getTierStyles(rank: number, preset: StylePreset) {
   };
 }
 
-export function Podium({ items, loading, preset, me, onSelectUser }: PodiumProps) {
+export function Podium({ items, loading, preset, me, costs = {}, onSelectUser }: PodiumProps) {
   if (loading && items.length === 0) {
     return (
       <div className="mb-4 grid grid-cols-3 items-end gap-2 sm:gap-4">
@@ -96,7 +110,10 @@ export function Podium({ items, loading, preset, me, onSelectUser }: PodiumProps
                   {formatTokens(item.totalTokens)}
                 </span>
               </div>
-              <ModelBadge model={item.topModel} variant="plain" />
+              <div className="flex items-center justify-between gap-2">
+                <ModelBadge model={item.topModel} variant="plain" />
+                <PodiumCost estimate={costs[item.clientId]} />
+              </div>
               <HourlySparkline values={item.hourly} className="mt-0.5" />
             </button>
           );
@@ -167,6 +184,7 @@ export function Podium({ items, loading, preset, me, onSelectUser }: PodiumProps
             >
               {formatTokens(item.totalTokens)}
             </p>
+            <PodiumCost estimate={costs[item.clientId]} />
 
             <div className="bar-shimmer mt-2 hidden w-4/5 overflow-hidden rounded-full bg-panel sm:block">
               <div

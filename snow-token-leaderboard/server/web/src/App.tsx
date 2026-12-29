@@ -14,8 +14,10 @@ import {
   fetchLeaderboard,
   fetchModelStats,
   fetchRank,
+  fetchUserModels,
   isAbortError
 } from './lib/api';
+import { estimateUserCost, type UserCostEstimate } from './lib/pricing';
 import { PAGE_SIZE, SEARCH_DEBOUNCE_MS } from './lib/constants';
 import { toNumber } from './lib/format';
 import { useDebouncedValue } from './hooks/useDebouncedValue';
@@ -77,6 +79,8 @@ export default function App() {
   const [meLoading, setMeLoading] = useState(false);
   const [statsError, setStatsError] = useState('');
   const [boardError, setBoardError] = useState('');
+  const [userCosts, setUserCosts] = useState<Record<string, UserCostEstimate | null>>({});
+  const [globalCost, setGlobalCost] = useState<number | null>(null);
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -172,6 +176,65 @@ export default function App() {
     };
   }, [range, sortBy, search, page, refreshToken]);
 
+  useEffect(() => {
+    const controller = new AbortController();
+    let cancelled = false;
+    setUserCosts({});
+    setGlobalCost(null);
+
+    const loadCosts = async () => {
+      try {
+        const allUsers = await fetchLeaderboard(
+          { range, sortBy: 'total_tokens', page: 1, pageSize: 200 },
+          controller.signal
+        );
+        const ids = (allUsers.items ?? []).map((item) => item.clientId).filter(Boolean);
+        const results = await Promise.all(
+          ids.map(async (clientId) => {
+            try {
+              const response = await fetchUserModels(clientId, range, controller.signal);
+              return [
+                clientId,
+                estimateUserCost(
+                  Array.isArray(response.items) ? response.items : [],
+                  Boolean(response.truncated)
+                )
+              ] as const;
+            } catch (error: unknown) {
+              if (isAbortError(error)) return [clientId, undefined] as const;
+              return [clientId, null] as const;
+            }
+          })
+        );
+        if (cancelled) return;
+        const map: Record<string, UserCostEstimate | null> = {};
+        let total = 0;
+        let counted = 0;
+        for (const [clientId, estimate] of results) {
+          if (estimate === undefined) continue;
+          map[clientId] = estimate;
+          if (estimate) {
+            total += estimate.total;
+            counted += 1;
+          }
+        }
+        setUserCosts(map);
+        setGlobalCost(counted > 0 ? total : null);
+      } catch (error: unknown) {
+        if (!cancelled && !isAbortError(error)) {
+          setUserCosts({});
+          setGlobalCost(null);
+        }
+      }
+    };
+
+    void loadCosts();
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [range, refreshToken]);
+
   const handleRangeChange = useCallback((next: Range) => {
     setRange(next);
     setPage(1);
@@ -243,6 +306,7 @@ export default function App() {
         loading={statsLoading}
         preset={preset}
         me={me}
+        costs={userCosts}
         onSelectUser={setSelectedUser}
       />
     </div>
@@ -266,6 +330,7 @@ export default function App() {
       onSelectUser={setSelectedUser}
       searchInputRef={searchInputRef}
       maxTokensReference={maxTokensReference}
+      costs={userCosts}
     />
   );
 
@@ -324,6 +389,7 @@ export default function App() {
               loading={statsLoading}
               preset={preset}
               animateNumbers={motionLevel !== 'off'}
+              estimatedCost={globalCost}
             />
             <ModelHistorySection
               items={modelStats}
@@ -353,6 +419,7 @@ export default function App() {
               loading={statsLoading}
               preset={preset}
               animateNumbers={motionLevel !== 'off'}
+              estimatedCost={globalCost}
             />
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
               <div className="lg:col-span-8">
@@ -394,6 +461,7 @@ export default function App() {
                   loading={statsLoading}
                   preset={preset}
                   animateNumbers={motionLevel !== 'off'}
+                  estimatedCost={globalCost}
                 />
               </div>
               <div className="lg:col-span-7">
@@ -423,6 +491,7 @@ export default function App() {
               loading={statsLoading}
               preset={preset}
               animateNumbers={motionLevel !== 'off'}
+              estimatedCost={globalCost}
             />
             {myRankBanner}
             <div>
@@ -456,6 +525,7 @@ export default function App() {
         user={selectedUser}
         range={range}
         isMe={Boolean(me) && selectedUser?.clientId === me}
+        cost={selectedUser ? (userCosts[selectedUser.clientId] ?? null) : null}
         onClose={() => setSelectedUser(null)}
         theme={resolved}
         preset={preset}

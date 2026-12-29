@@ -5,9 +5,20 @@ import type { StylePreset, TableDensity } from '../hooks/useUiPreferences';
 import { formatDateTime, formatExact, formatPercent, formatRank, formatTokens, toNumber } from '../lib/format';
 import { avatarColor, avatarInitial } from '../lib/avatar';
 import { PAGE_SIZE } from '../lib/constants';
+import { costTooltip, formatCost, PRICING_NOTE, type UserCostEstimate } from '../lib/pricing';
 import { ModelBadge } from './ModelBadge';
 import { HourlySparkline } from './HourlySparkline';
 import { EmptyState, Skeleton } from './ui';
+
+function CostValue({ estimate }: { estimate?: UserCostEstimate | null }) {
+  if (estimate === undefined) return <span className="text-muted">…</span>;
+  if (estimate === null) return <span className="text-muted">—</span>;
+  return (
+    <span className="cursor-help" title={costTooltip(estimate)}>
+      {formatCost(estimate.total)}
+    </span>
+  );
+}
 
 function FlagBadges({ flags }: { flags?: string[] }) {
   if (!flags || flags.length === 0) return null;
@@ -113,6 +124,7 @@ interface LeaderboardTableProps {
   onSelectUser: (item: LeaderboardItem) => void;
   searchInputRef: RefObject<HTMLInputElement>;
   maxTokensReference: number;
+  costs?: Record<string, UserCostEstimate | null>;
 }
 
 export function LeaderboardTable({
@@ -131,7 +143,8 @@ export function LeaderboardTable({
   onDensityChange,
   onSelectUser,
   searchInputRef,
-  maxTokensReference
+  maxTokensReference,
+  costs = {}
 }: LeaderboardTableProps) {
   const items = board?.items ?? [];
   const total = toNumber(board?.total);
@@ -148,7 +161,7 @@ export function LeaderboardTable({
   const renderSkeletonRows = () =>
     Array.from({ length: 6 }).map((_, index) => (
       <tr key={`skeleton-${index}`} className="border-b border-line/70">
-        {Array.from({ length: 8 }).map((__, cellIndex) => (
+        {Array.from({ length: 9 }).map((__, cellIndex) => (
           <td key={`skeleton-cell-${cellIndex}`} className={`px-3 ${cellPadY}`}>
             <Skeleton className={`h-4 ${cellIndex === 1 ? 'w-28' : 'w-16'}`} />
           </td>
@@ -296,11 +309,14 @@ export function LeaderboardTable({
                   <HourlySparkline values={item.hourly} />
                   <ModelBadge model={item.topModel} />
                 </div>
-                <div className="flex items-center gap-2 font-mono text-[11px] tabular-nums">
+                <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] tabular-nums">
                   <span className={`rounded-full px-2 py-0.5 ${cacheHitBadgeClass(item.cacheHitRate)}`}>
                     命中 {formatPercent(item.cacheHitRate, 1)}
                   </span>
                   <span className="text-muted">{formatTokens(item.requests)} 请求</span>
+                  <span className="text-muted" title={PRICING_NOTE}>
+                    估算 <CostValue estimate={costs[item.clientId]} />
+                  </span>
                 </div>
               </div>
             </button>
@@ -310,7 +326,7 @@ export function LeaderboardTable({
 
       {/* Desktop Table View (>= md) */}
       <div className="hidden overflow-x-auto md:block">
-        <table className="w-full min-w-[880px] border-collapse text-sm" aria-label="用户 Token 排行榜">
+        <table className="w-full min-w-[1000px] border-collapse text-sm" aria-label="用户 Token 排行榜">
           <caption className="sr-only">
             {RANGE_LABELS[range]}用户 Token 用量排行，共 {total} 位用户，当前第 {currentPage} 页
           </caption>
@@ -323,6 +339,13 @@ export function LeaderboardTable({
                 昵称
               </th>
               <SortHeader label="总 Tokens" value="total_tokens" sortBy={sortBy} onSort={onSortBy} />
+              <th
+                scope="col"
+                className="px-3 py-2 text-right font-medium text-muted"
+                title={PRICING_NOTE}
+              >
+                估算价格
+              </th>
               <SortHeader label="输入 / 输出" value="output_tokens" sortBy={sortBy} onSort={onSortBy} />
               <SortHeader label="缓存命中率" value="cache_hit_rate" sortBy={sortBy} onSort={onSortBy} />
               <SortHeader label="总请求数" value="requests" sortBy={sortBy} onSort={onSortBy} />
@@ -338,7 +361,7 @@ export function LeaderboardTable({
             {loading && items.length === 0 ? renderSkeletonRows() : null}
             {!loading && items.length === 0 ? (
               <tr>
-                <td colSpan={8}>
+                <td colSpan={9}>
                   <EmptyState
                     title={trimmedSearch.length > 0 ? '没有匹配的用户' : '当前区间暂无数据'}
                     hint={trimmedSearch.length > 0 ? '换个昵称关键词试试' : '等待客户端上报后刷新'}
@@ -404,6 +427,12 @@ export function LeaderboardTable({
                         <div className="h-full rounded-full bg-accent/75" style={{ width: `${shareRatio}%` }} />
                       </div>
                     </div>
+                  </td>
+                  <td
+                    className={`px-3 ${cellPadY} text-right font-mono text-xs text-ink tabular-nums`}
+                    title={PRICING_NOTE}
+                  >
+                    <CostValue estimate={costs[item.clientId]} />
                   </td>
                   <td className={`px-3 ${cellPadY} text-right font-mono text-xs leading-5 text-muted tabular-nums`}>
                     <div className="inline-grid grid-cols-[1rem_1fr] items-baseline gap-x-1.5 text-right">

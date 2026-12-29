@@ -9,6 +9,13 @@ import { fetchUserModels, isAbortError } from '../lib/api';
 import { avatarColor, avatarInitial } from '../lib/avatar';
 import { getChartPalette } from '../lib/chartTheme';
 import { formatDateTime, formatExact, formatPercent, formatRank, formatTokens, toNumber } from '../lib/format';
+import {
+  costTooltip,
+  estimateModelCost,
+  formatCost,
+  PRICING_NOTE,
+  type UserCostEstimate
+} from '../lib/pricing';
 import { computeComposition } from '../lib/stats';
 import { ModelBadge } from './ModelBadge';
 import { Skeleton } from './ui';
@@ -17,12 +24,13 @@ interface UserDetailDrawerProps {
   user: LeaderboardItem | null;
   range: Range;
   isMe: boolean;
+  cost?: UserCostEstimate | null;
   onClose: () => void;
   theme: ResolvedTheme;
   preset: StylePreset;
 }
 
-export function UserDetailDrawer({ user, range, isMe, onClose, theme, preset }: UserDetailDrawerProps) {
+export function UserDetailDrawer({ user, range, isMe, cost, onClose, theme, preset }: UserDetailDrawerProps) {
   const chartRef = useRef<HTMLDivElement | null>(null);
   const [userModels, setUserModels] = useState<ModelStatItem[] | null>(null);
   const [modelsLoading, setModelsLoading] = useState(false);
@@ -246,6 +254,15 @@ export function UserDetailDrawer({ user, range, isMe, onClose, theme, preset }: 
                 {formatTokens(user.outputTokens)}
               </dd>
             </div>
+            <div className="rounded-[var(--radius-control)] border border-line bg-page/60 p-3">
+              <dt className="text-[11px] text-muted">估算价格</dt>
+              <dd
+                className="mt-1 font-mono text-base font-semibold text-accent tabular-nums"
+                title={cost ? costTooltip(cost) : PRICING_NOTE}
+              >
+                {cost ? formatCost(cost.total) : '—'}
+              </dd>
+            </div>
           </dl>
         </div>
 
@@ -287,6 +304,12 @@ export function UserDetailDrawer({ user, range, isMe, onClose, theme, preset }: 
                         占比 {formatPercent(item.share, 1)} · 命中 {formatPercent(item.cacheHitRate, 1)} ·{' '}
                         {formatTokens(item.requests)} 请求
                       </span>
+                      <span title={PRICING_NOTE}>
+                        估算 {formatCost(estimateModelCost(item).cost)}
+                      </span>
+                    </div>
+                    <div className="mt-1 flex items-center justify-between font-mono text-[11px] text-muted tabular-nums">
+                      <span />
                       <span>
                         {item.firstDate && item.lastDate
                           ? `${item.firstDate.slice(5)}~${item.lastDate.slice(5)}`

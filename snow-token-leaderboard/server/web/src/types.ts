@@ -139,5 +139,7 @@ export interface UserModelsResponse {
   clientId: string;
   range: Range;
   totalTokens: number;
+  totalModels?: number;
+  truncated?: boolean;
   items: ModelStatItem[];
 }

@@ -1,9 +1,10 @@
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
 import type { LucideIcon } from 'lucide-react';
-import { Activity, ArrowDownToLine, ArrowUpFromLine, Coins, Database } from 'lucide-react';
+import { Activity, ArrowDownToLine, ArrowUpFromLine, CircleDollarSign, Coins, Database } from 'lucide-react';
 import type { GlobalStats } from '../types';
 import type { StylePreset } from '../hooks/useUiPreferences';
 import { formatExact, formatPercent, formatTokens, toNumber } from '../lib/format';
+import { formatCost, formatCostExact, PRICING_NOTE } from '../lib/pricing';
 import { computeComposition } from '../lib/stats';
 import { AnimatedNumber } from './AnimatedNumber';
 import { Skeleton } from './ui';
@@ -13,6 +14,7 @@ interface KpiCardsProps {
   loading: boolean;
   preset: StylePreset;
   animateNumbers?: boolean;
+  estimatedCost?: number | null;
 }
 
 interface KpiDefinition {
@@ -26,7 +28,7 @@ interface KpiDefinition {
   icon: LucideIcon;
 }
 
-function buildDefinitions(stats: GlobalStats | null): KpiDefinition[] {
+function buildDefinitions(stats: GlobalStats | null, estimatedCost?: number | null): KpiDefinition[] {
   const totalTokens = toNumber(stats?.totalTokens);
   const avgDailyTokens = toNumber(stats?.avgDailyTokens);
   const inputTokens = toNumber(stats?.inputTokens);
@@ -38,6 +40,8 @@ function buildDefinitions(stats: GlobalStats | null): KpiDefinition[] {
   const requests = toNumber(stats?.requests);
   const users = toNumber(stats?.users);
   const successRate = toNumber(stats?.successRate);
+  const costKnown = typeof estimatedCost === 'number' && Number.isFinite(estimatedCost);
+  const costValue = costKnown ? estimatedCost : 0;
 
   return [
     {
@@ -89,6 +93,16 @@ function buildDefinitions(stats: GlobalStats | null): KpiDefinition[] {
       exact: `${formatExact(requests)} 次请求`,
       sub: `${formatExact(users)} 人参与 · 成功率 ${formatPercent(successRate)}`,
       icon: Activity
+    },
+    {
+      key: 'cost',
+      label: '全站估算总成本',
+      raw: costValue,
+      format: (n: number) => (costKnown ? formatCost(n) : '—'),
+      value: costKnown ? formatCost(costValue) : '—',
+      exact: costKnown ? `${formatCostExact(costValue)} · ${PRICING_NOTE}` : PRICING_NOTE,
+      sub: '按模型刊例价估算 · 不参与排名',
+      icon: CircleDollarSign
     }
   ];
 }
@@ -138,8 +152,8 @@ function handleSpotMove(event: ReactPointerEvent<HTMLElement>) {
 
 const COMP_COLORS = ['bg-accent', 'bg-accent2', 'bg-indigo-400', 'bg-amber-400'];
 
-export function KpiCards({ stats, loading, preset, animateNumbers = true }: KpiCardsProps) {
-  const definitions = buildDefinitions(stats);
+export function KpiCards({ stats, loading, preset, animateNumbers = true, estimatedCost }: KpiCardsProps) {
+  const definitions = buildDefinitions(stats, estimatedCost);
   const showSkeleton = loading && stats === null;
   const empty = !loading && stats === null;
 
@@ -313,7 +327,7 @@ export function KpiCards({ stats, loading, preset, animateNumbers = true }: KpiC
   if (preset === 'terminal') {
     return (
       <div className="space-y-3">
-        <div className="grid grid-cols-1 overflow-hidden rounded-[var(--radius-card)] border border-line bg-card sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid grid-cols-1 overflow-hidden rounded-[var(--radius-card)] border border-line bg-card sm:grid-cols-2 lg:grid-cols-3">
           {definitions.map((definition, index) => {
             const Icon = definition.icon;
             return (
@@ -380,7 +394,7 @@ export function KpiCards({ stats, loading, preset, animateNumbers = true }: KpiC
 
   // Cyber preset
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
       {definitions.map((definition, index) => {
         const Icon = definition.icon;
         return (

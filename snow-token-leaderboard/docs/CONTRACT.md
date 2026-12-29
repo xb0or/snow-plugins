@@ -63,6 +63,11 @@
 - 网页 `mergeModelStats` 合并 token/requests/errors/share，users/activeDays 取最大值，firstDate/lastDate 取极值，cacheHitRate 与 avgTokensPerRequest 重算；展示名取组内 token 最大的原始写法。
 - 模型历史 API 仍返回原始条目，合并只发生在网页展示层。
 
+## 0.13 网页端估算价格
+
+- 仅网页端：`server/web/src/lib/pricing.ts` 内置「成本核算看板」官方刊例价规则；`App.tsx` 拉取区间内用户模型明细后计算每用户与全站估算成本。
+- 价格不参与排名权重与排序；服务端 API、数据库与插件不改动。
+
 ## 0.12 每小时趋势（v1.6.0）
 
 - 上报 `hourly`：可选数组 `{hour:"YYYY-MM-DD HH", totalTokens, requests}`，最多 72 条，限最近 7 天；按设备覆盖写入 `usage_hourly`。
